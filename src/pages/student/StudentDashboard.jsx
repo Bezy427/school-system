@@ -74,7 +74,6 @@ export default function StudentDashboard() {
 
     const user = JSON.parse(localStorage.getItem("user") || "{}");
 
-    // Fetch the authenticated student's profile
     useEffect(() => {
         let active = true;
 
@@ -103,7 +102,6 @@ export default function StudentDashboard() {
         };
     }, []);
 
-    // Student display information
     const studentName = student
         ? `${student.firstName} ${student.lastName || ""}`.trim()
         : user.username || "Student";
@@ -112,7 +110,6 @@ export default function StudentDashboard() {
         ? student.firstName?.charAt(0).toUpperCase() || "S"
         : (user.username || "S").charAt(0).toUpperCase();
 
-    // Logout
     const logout = () => {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
@@ -123,7 +120,6 @@ export default function StudentDashboard() {
     return (
         <div className="min-h-screen bg-gray-50">
 
-            {/* Mobile overlay */}
             {sidebarOpen && (
                 <div
                     className="fixed inset-0 z-40 bg-black/40 lg:hidden"
@@ -131,14 +127,12 @@ export default function StudentDashboard() {
                 />
             )}
 
-            {/* Sidebar */}
             <aside
                 className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-[#650d27] text-white transition-transform duration-300 lg:translate-x-0 ${
                     sidebarOpen ? "translate-x-0" : "-translate-x-full"
                 }`}
             >
 
-                {/* School branding */}
                 <div className="flex items-center gap-3 border-b border-white/10 px-6 py-6">
                     <div className="rounded-xl bg-yellow-400 p-3 text-[#650d27]">
                         <GraduationCap size={27} />
@@ -163,7 +157,6 @@ export default function StudentDashboard() {
                     </button>
                 </div>
 
-                {/* Navigation */}
                 <div className="flex-1 overflow-y-auto px-4 py-6">
 
                     <p className="mb-4 px-3 text-xs font-bold uppercase tracking-widest text-gray-400">

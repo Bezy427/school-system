@@ -88,7 +88,6 @@ export default function StudentProfile() {
 
     return (
         <div className="min-h-screen bg-gray-100">
-            {/* Header */}
             <header className="bg-[#790d29] text-white shadow-md">
                 <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
                     <div>
@@ -111,7 +110,6 @@ export default function StudentProfile() {
             </header>
 
             <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-                {/* Page heading */}
                 <div className="mb-7">
                     <h2 className="text-2xl font-bold text-gray-900">
                         My Profile
@@ -148,7 +146,6 @@ export default function StudentProfile() {
 
                 {!loading && !error && student && (
                     <>
-                        {/* Profile summary */}
                         <section className="mb-6 overflow-hidden rounded-xl bg-white shadow-sm">
                             <div className="h-28 bg-gradient-to-r from-[#650d27] to-[#9b2445]" />
 
@@ -176,7 +173,6 @@ export default function StudentProfile() {
                             </div>
                         </section>
 
-                        {/* Personal information */}
                         <section className="rounded-xl bg-white p-6 shadow-sm">
                             <div className="mb-6 border-b border-gray-100 pb-4">
                                 <h3 className="text-lg font-bold text-gray-900">
