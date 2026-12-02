@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   School,
   User,
@@ -9,20 +9,31 @@ import {
   Eye,
   EyeOff,
   GraduationCap,
-  Users,
   ArrowRight,
+  Phone,
+  CalendarDays,
+  Users,
 } from "lucide-react";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
 export default function Register() {
-  const [role, setRole] = useState("STUDENT");
+  const navigate = useNavigate();
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
+    username: "",
     firstName: "",
     lastName: "",
     email: "",
     registrationNumber: "",
+    grade: "",
+    gender: "",
+    dateOfBirth: "",
+    parentContact: "",
     password: "",
     confirmPassword: "",
   });
@@ -30,21 +41,23 @@ export default function Register() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+
+    setFormData((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
 
     setError("");
     setSuccess("");
 
-    if (Object.values(formData).some((value) => !value.trim())) {
-      setError("Please complete all the required fields.");
+    if (Object.values(formData).some((value) => !String(value).trim())) {
+      setError("Please complete all fields.");
       return;
     }
 
@@ -58,298 +71,435 @@ export default function Register() {
       return;
     }
 
-    // Backend registration will be connected later.
-    console.log({
-      ...formData,
-      role,
-    });
+    const registrationData = {
+      username: formData.username.trim(),
+      firstName: formData.firstName.trim(),
+      lastName: formData.lastName.trim(),
+      email: formData.email.trim(),
+      registrationNumber: formData.registrationNumber.trim(),
+      grade: formData.grade,
+      gender: formData.gender,
+      dateOfBirth: formData.dateOfBirth,
+      parentContact: formData.parentContact.trim(),
+      password: formData.password,
+      confirmPassword: formData.confirmPassword,
+    };
 
-    setSuccess("Your registration form is ready. Backend integration is still pending.");
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch(`${API_URL}/students`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(registrationData),
+      });
+
+      // Read the response as text first. This also handles empty responses.
+      const responseText = await response.text();
+
+      console.log("Registration URL:", `${API_URL}/students`);
+      console.log("Registration status:", response.status);
+      console.log("Registration response:", responseText);
+
+      let data = null;
+
+      try {
+        data = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        data = null;
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message ||
+            data?.detail ||
+            data?.error ||
+            `Registration failed. HTTP ${response.status}`
+        );
+      }
+
+      setSuccess("Registration successful! You can now log in.");
+
+      setFormData({
+        username: "",
+        firstName: "",
+        lastName: "",
+        email: "",
+        registrationNumber: "",
+        grade: "",
+        gender: "",
+        dateOfBirth: "",
+        parentContact: "",
+        password: "",
+        confirmPassword: "",
+      });
+
+      setTimeout(() => {
+        navigate("/login");
+      }, 2000);
+    } catch (err) {
+      console.error("Registration error:", err);
+
+      setError(
+        err.message || "Unable to connect to the school server."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const inputClass =
-    "w-full rounded-xl border border-gray-200 bg-white py-3.5 pl-11 pr-4 outline-none transition focus:border-[#790d29] focus:ring-2 focus:ring-[#790d29]/10";
+    "w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-[#650d27] focus:ring-2 focus:ring-[#650d27]/10";
+
+  const labelClass = "mb-2 block text-sm font-medium text-gray-700";
 
   return (
-    <div className="min-h-screen bg-gray-50">
-
-      {/* Header */}
-      <header className="border-b border-gray-100 bg-white px-6 py-4">
-        <div className="mx-auto flex max-w-7xl items-center justify-between">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="rounded-xl bg-[#650d27] p-3 text-white">
-              <School size={25} />
-            </div>
-
+    <div className="min-h-screen bg-gray-50 px-4 py-10">
+      <div className="mx-auto max-w-5xl overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="grid md:grid-cols-2">
+          {/* Left panel */}
+          <div className="hidden flex-col justify-between bg-[#650d27] p-10 text-white md:flex">
             <div>
-              <h1 className="font-extrabold text-[#650d27]">
-                DOMBOTOMBO
-              </h1>
-              <p className="text-xs tracking-wider text-gray-500">
-                GOVERNMENT PRIMARY SCHOOL
+              <div className="mb-10 flex items-center gap-3">
+                <div className="rounded-xl bg-white/15 p-3">
+                  <School size={30} />
+                </div>
+
+                <div>
+                  <h1 className="text-xl font-bold">
+                    Dombotombo
+                  </h1>
+                  <p className="text-sm text-white/75">
+                    Government Primary School
+                  </p>
+                </div>
+              </div>
+
+              <h2 className="mb-5 text-3xl font-bold leading-tight">
+                Start your learning journey with us.
+              </h2>
+
+              <p className="leading-7 text-white/75">
+                Create your student account to access your academic
+                information, subjects, examination schedules and
+                school updates.
               </p>
+
+              <div className="mt-10 space-y-6">
+                <div className="flex items-center gap-4">
+                  <GraduationCap size={25} />
+                  <span>Access your academic dashboard</span>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <Users size={25} />
+                  <span>Stay connected with your school</span>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <CalendarDays size={25} />
+                  <span>Keep track of school activities</span>
+                </div>
+              </div>
             </div>
-          </Link>
 
-          <Link
-            to="/login"
-            className="rounded-lg border border-[#790d29] px-5 py-2.5 text-sm font-bold text-[#790d29] transition hover:bg-[#790d29] hover:text-white"
-          >
-            Sign In
-          </Link>
-        </div>
-      </header>
-
-      {/* Registration content */}
-      <main className="px-5 py-12">
-        <div className="mx-auto max-w-2xl">
-
-          <div className="mb-8 text-center">
-            <p className="font-bold uppercase tracking-widest text-[#a57a16]">
-              Join Our School Community
-            </p>
-
-            <h2 className="mt-3 text-3xl font-extrabold text-[#650d27] md:text-4xl">
-              Create Your Account
-            </h2>
-
-            <p className="mt-3 text-gray-500">
-              Register to access the Dombotombo School Management Portal.
+            <p className="text-sm text-white/60">
+              © {new Date().getFullYear()} Dombotombo Government
+              Primary School
             </p>
           </div>
 
-          <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm md:p-9">
+          {/* Registration form */}
+          <div className="p-6 sm:p-10">
+            <div className="mb-8">
+              <div className="mb-4 flex items-center gap-3 md:hidden">
+                <div className="rounded-lg bg-[#650d27] p-2 text-white">
+                  <School size={24} />
+                </div>
 
-            {/* Account type */}
-            <div>
-              <label className="mb-3 block text-sm font-bold text-gray-700">
-                Select Account Type
-              </label>
-
-              <div className="grid grid-cols-2 gap-4">
-
-                <button
-                  type="button"
-                  onClick={() => setRole("STUDENT")}
-                  className={`flex items-center gap-3 rounded-xl border p-4 transition ${
-                    role === "STUDENT"
-                      ? "border-[#790d29] bg-[#790d29]/5 text-[#790d29]"
-                      : "border-gray-200 text-gray-500 hover:border-[#790d29]"
-                  }`}
-                >
-                  <GraduationCap size={25} />
-                  <span className="font-bold">Student</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setRole("PARENT")}
-                  className={`flex items-center gap-3 rounded-xl border p-4 transition ${
-                    role === "PARENT"
-                      ? "border-[#790d29] bg-[#790d29]/5 text-[#790d29]"
-                      : "border-gray-200 text-gray-500 hover:border-[#790d29]"
-                  }`}
-                >
-                  <Users size={25} />
-                  <span className="font-bold">Parent</span>
-                </button>
-
+                <div>
+                  <h1 className="font-bold text-gray-900">
+                    Dombotombo
+                  </h1>
+                  <p className="text-xs text-gray-500">
+                    Government Primary School
+                  </p>
+                </div>
               </div>
 
-              <p className="mt-3 text-xs text-gray-500">
-                Teacher and administrator accounts are managed by the school.
+              <h2 className="text-2xl font-bold text-gray-900">
+                Create Student Account
+              </h2>
+
+              <p className="mt-2 text-sm text-gray-500">
+                Enter your details to register.
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+            {error && (
+              <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {error}
+              </div>
+            )}
 
-              {/* Names */}
-              <div className="grid gap-5 md:grid-cols-2">
+            {success && (
+              <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+                {success}
+              </div>
+            )}
 
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    First Name
-                  </label>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Personal information */}
+              <div>
+                <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-[#650d27]">
+                  Personal Information
+                </h3>
 
-                  <div className="relative">
-                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={19} />
-
-                    <input
-                      type="text"
-                      name="firstName"
-                      value={formData.firstName}
-                      onChange={handleChange}
-                      placeholder="Enter first name"
-                      className={inputClass}
-                    />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClass}>First Name</label>
+                    <div className="relative">
+                      <User
+                        size={18}
+                        className="absolute left-3 top-3.5 text-gray-400"
+                      />
+                      <input
+                        className={`${inputClass} pl-10`}
+                        type="text"
+                        name="firstName"
+                        placeholder="First name"
+                        value={formData.firstName}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Last Name
-                  </label>
-
-                  <div className="relative">
-                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={19} />
-
+                  <div>
+                    <label className={labelClass}>Last Name</label>
                     <input
+                      className={inputClass}
                       type="text"
                       name="lastName"
+                      placeholder="Last name"
                       value={formData.lastName}
                       onChange={handleChange}
-                      placeholder="Enter last name"
-                      className={inputClass}
+                      required
                     />
                   </div>
-                </div>
 
+                  <div>
+                    <label className={labelClass}>Username</label>
+                    <input
+                      className={inputClass}
+                      type="text"
+                      name="username"
+                      placeholder="Choose a username"
+                      value={formData.username}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Email Address</label>
+                    <div className="relative">
+                      <Mail
+                        size={18}
+                        className="absolute left-3 top-3.5 text-gray-400"
+                      />
+                      <input
+                        className={`${inputClass} pl-10`}
+                        type="email"
+                        name="email"
+                        placeholder="example@email.com"
+                        value={formData.email}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>
+                      Registration Number
+                    </label>
+                    <input
+                      className={inputClass}
+                      type="text"
+                      name="registrationNumber"
+                      placeholder="Student registration number"
+                      value={formData.registrationNumber}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Grade</label>
+                    <select
+                      className={inputClass}
+                      name="grade"
+                      value={formData.grade}
+                      onChange={handleChange}
+                      required
+                    >
+                      <option value="">Select grade</option>
+                      {[1, 2, 3, 4, 5, 6, 7].map((grade) => (
+                        <option key={grade} value={grade}>
+                          Grade {grade}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Gender</label>
+                    <select
+                      className={inputClass}
+                      name="gender"
+                      value={formData.gender}
+                      onChange={handleChange}
+                      required
+                    >
+                      <option value="">Select gender</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Date of Birth</label>
+                    <input
+                      className={inputClass}
+                      type="date"
+                      name="dateOfBirth"
+                      value={formData.dateOfBirth}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>
+                      Parent / Guardian Contact
+                    </label>
+                    <div className="relative">
+                      <Phone
+                        size={18}
+                        className="absolute left-3 top-3.5 text-gray-400"
+                      />
+                      <input
+                        className={`${inputClass} pl-10`}
+                        type="tel"
+                        name="parentContact"
+                        placeholder="Parent or guardian phone number"
+                        value={formData.parentContact}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {/* Email */}
+              {/* Account security */}
               <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">
-                  Email Address
-                </label>
+                <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-[#650d27]">
+                  Account Security
+                </h3>
 
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={19} />
+                <div className="space-y-4">
+                  <div>
+                    <label className={labelClass}>Password</label>
+                    <div className="relative">
+                      <Lock
+                        size={18}
+                        className="absolute left-3 top-3.5 text-gray-400"
+                      />
+                      <input
+                        className={`${inputClass} pl-10 pr-11`}
+                        type={showPassword ? "text" : "password"}
+                        name="password"
+                        placeholder="At least 8 characters"
+                        value={formData.password}
+                        onChange={handleChange}
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-3.5 text-gray-400 hover:text-gray-700"
+                      >
+                        {showPassword ? (
+                          <EyeOff size={18} />
+                        ) : (
+                          <Eye size={18} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
 
-                  <input
-                    type="email"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    placeholder="example@email.com"
-                    className={inputClass}
-                  />
+                  <div>
+                    <label className={labelClass}>
+                      Confirm Password
+                    </label>
+                    <div className="relative">
+                      <Lock
+                        size={18}
+                        className="absolute left-3 top-3.5 text-gray-400"
+                      />
+                      <input
+                        className={`${inputClass} pl-10 pr-11`}
+                        type={showConfirmPassword ? "text" : "password"}
+                        name="confirmPassword"
+                        placeholder="Confirm your password"
+                        value={formData.confirmPassword}
+                        onChange={handleChange}
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowConfirmPassword(!showConfirmPassword)
+                        }
+                        className="absolute right-3 top-3.5 text-gray-400 hover:text-gray-700"
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff size={18} />
+                        ) : (
+                          <Eye size={18} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Registration number */}
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">
-                  {role === "STUDENT"
-                    ? "Student Registration Number"
-                    : "Child's Student Registration Number"}
-                </label>
-
-                <div className="relative">
-                  <GraduationCap className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={19} />
-
-                  <input
-                    type="text"
-                    name="registrationNumber"
-                    value={formData.registrationNumber}
-                    onChange={handleChange}
-                    placeholder="Enter registration number"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              {/* Password */}
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">
-                  Password
-                </label>
-
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={19} />
-
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    placeholder="Create a password"
-                    className={inputClass}
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400"
-                  >
-                    {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Confirm password */}
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-gray-700">
-                  Confirm Password
-                </label>
-
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={19} />
-
-                  <input
-                    type={showConfirmPassword ? "text" : "password"}
-                    name="confirmPassword"
-                    value={formData.confirmPassword}
-                    onChange={handleChange}
-                    placeholder="Confirm your password"
-                    className={inputClass}
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowConfirmPassword(!showConfirmPassword)
-                    }
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400"
-                  >
-                    {showConfirmPassword
-                      ? <EyeOff size={19} />
-                      : <Eye size={19} />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Feedback */}
-              {error && (
-                <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
-                  {error}
-                </p>
-              )}
-
-              {success && (
-                <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700">
-                  {success}
-                </p>
-              )}
-
-              {/* Submit */}
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-3 rounded-xl bg-[#790d29] py-4 font-bold text-white transition hover:bg-[#57091d]"
+                disabled={isSubmitting}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#650d27] px-5 py-3 font-semibold text-white transition hover:bg-[#4d0a1e] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Create Account
-                <ArrowRight size={19} />
+                {isSubmitting ? "Creating Account..." : "Create Account"}
+                {!isSubmitting && <ArrowRight size={18} />}
               </button>
-
             </form>
 
-            <p className="mt-7 text-center text-sm text-gray-500">
+            <p className="mt-6 text-center text-sm text-gray-500">
               Already have an account?{" "}
               <Link
                 to="/login"
-                className="font-bold text-[#790d29]"
+                className="font-semibold text-[#650d27] hover:underline"
               >
                 Sign in
               </Link>
             </p>
-
           </div>
-
-          <p className="mt-7 text-center text-xs text-gray-400">
-            © {new Date().getFullYear()} Dombotombo Government Primary School
-          </p>
-
         </div>
-      </main>
+      </div>
     </div>
   );
 }
