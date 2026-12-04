@@ -1,23 +1,31 @@
-const PI_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 export async function getMyStudentProfile() {
     const token = localStorage.getItem("token");
 
-    const response = await fetch(`${PI_URL}/students/me`, {
+    if (!token) {
+        throw new Error("You are not logged in. Please log in.");
+    }
+
+    const response = await fetch(`${API_URL}/students/me`, {
         method: "GET",
         headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
-        }
-    })
-
+        },
+    });
 
     if (!response.ok) {
         if (response.status === 401) {
             throw new Error("Your session has expired. Please log in.");
-    }
+        }
 
-    throw new Error("Failed to fetch student profile. Please try again later.");
+        if (response.status === 403) {
+            throw new Error("You do not have permission to access this profile.");
+        }
+
+        throw new Error("Failed to fetch student profile. Please try again later.");
     }
 
     return response.json();

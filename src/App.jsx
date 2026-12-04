@@ -11,6 +11,7 @@ import PrincipalLectures from "./pages/admin/PrincipalLectures";
 import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentProfile from "./pages/student/StudentProfile";
 import StudentSubjects from "./pages/student/StudentSubjects";
+import Assignments from "./pages/student/Assignments";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -62,6 +63,15 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["STUDENT"]}>
             <StudentSubjects />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/students/assignments"
+        element={
+          <ProtectedRoute allowedRoles={["STUDENT"]}>
+            <Assignments />
           </ProtectedRoute>
         }
       />

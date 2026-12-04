@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
     GraduationCap,
     LayoutDashboard,
@@ -21,6 +21,10 @@ import {
 } from "lucide-react";
 
 import { getMyStudentProfile } from "../../services/studentService";
+import { getStudentLectures } from "../../services/lectureService";
+import { getMyAssignments } from "../../services/assignmentService";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 const navigation = [
     { name: "Overview", icon: LayoutDashboard, path: "/students" },
@@ -33,46 +37,97 @@ const navigation = [
     { name: "School Events", icon: Bell, path: "/students/events" },
 ];
 
-const statistics = [
-    {
-        title: "My Subjects",
-        value: "0",
-        description: "Registered subjects",
-        icon: BookOpen,
-        color: "bg-blue-50 text-blue-700",
-    },
-    {
-        title: "Assignments",
-        value: "0",
-        description: "Pending assignments",
-        icon: ClipboardList,
-        color: "bg-purple-50 text-purple-700",
-    },
-    {
-        title: "Upcoming Exams",
-        value: "0",
-        description: "Scheduled examinations",
-        icon: Award,
-        color: "bg-amber-50 text-amber-700",
-    },
-    {
-        title: "School Events",
-        value: "0",
-        description: "Upcoming activities",
-        icon: CalendarDays,
-        color: "bg-green-50 text-green-700",
-    },
-];
+async function fetchStudentData(endpoint) {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error("Your session has expired. Please log in again.");
+    }
+
+    const response = await fetch(`${API_URL}${endpoint}`, {
+        method: "GET",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+        },
+    });
+
+    if (!response.ok) {
+        if (response.status === 401) {
+            throw new Error("Your session has expired. Please log in again.");
+        }
+
+        if (response.status === 403) {
+            throw new Error("You are not authorized to access this information.");
+        }
+
+        throw new Error(`Failed to load information from ${endpoint}.`);
+    }
+
+    return response.json();
+}
+
+function formatDate(dateValue) {
+    if (!dateValue) return "Date not available";
+
+    const date = new Date(`${dateValue}T00:00:00`);
+
+    if (Number.isNaN(date.getTime())) {
+        return "Date not available";
+    }
+
+    return date.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    });
+}
+
+function formatTime(timeValue) {
+    if (!timeValue) return "";
+
+    const [hours, minutes] = timeValue.split(":");
+    const date = new Date();
+
+    date.setHours(Number(hours), Number(minutes), 0, 0);
+
+    return date.toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+}
 
 export default function StudentDashboard() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
+
     const [student, setStudent] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [lectures, setLectures] = useState([]);
+    const [assignments, setAssignments] = useState([]);
+    const [exams, setExams] = useState([]);
+    const [events, setEvents] = useState([]);
+
+    const [profileLoading, setProfileLoading] = useState(true);
+    const [lecturesLoading, setLecturesLoading] = useState(true);
+    const [assignmentsLoading, setAssignmentsLoading] = useState(true);
+    const [examsLoading, setExamsLoading] = useState(true);
+    const [eventsLoading, setEventsLoading] = useState(true);
+
+    const [profileError, setProfileError] = useState("");
+    const [lecturesError, setLecturesError] = useState("");
+    const [assignmentsError, setAssignmentsError] = useState("");
+    const [examsError, setExamsError] = useState("");
+    const [eventsError, setEventsError] = useState("");
 
     const navigate = useNavigate();
+    const location = useLocation();
 
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const user = (() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "{}");
+        } catch {
+            return {};
+        }
+    })();
 
     useEffect(() => {
         let active = true;
@@ -83,19 +138,121 @@ export default function StudentDashboard() {
 
                 if (active) {
                     setStudent(profile);
+                    setProfileError("");
                 }
             } catch (err) {
                 if (active) {
-                    setError(err.message);
+                    setProfileError(
+                        err.message || "Failed to load your student profile."
+                    );
+                }
+            } finally {
+                if (active) setProfileLoading(false);
+            }
+        }
+
+        async function loadStudentLectures() {
+            try {
+                const data = await getStudentLectures();
+
+                if (!Array.isArray(data)) {
+                    throw new Error("Invalid lessons data received from the server.");
+                }
+
+                if (active) {
+                    setLectures(data);
+                    setLecturesError("");
+                }
+            } catch (err) {
+                if (active) {
+                    setLecturesError(
+                        err.message || "Failed to load your scheduled lessons."
+                    );
+                }
+            } finally {
+                if (active) setLecturesLoading(false);
+            }
+        }
+
+        async function loadStudentAssignments() {
+            try {
+                setAssignmentsLoading(true);
+                setAssignmentsError("");
+
+                const data = await getMyAssignments();
+
+                if (!Array.isArray(data)) {
+                    throw new Error("Invalid assignment data received from the server.");
+                }
+
+                if (active) {
+                    console.log("Dashboard assignments:", data);
+                    setAssignments(data);
+                }
+            } catch (err) {
+                if (active) {
+                    setAssignmentsError(
+                        err.message || "Failed to load your assignments."
+                    );
                 }
             } finally {
                 if (active) {
-                    setLoading(false);
+                    setAssignmentsLoading(false);
                 }
             }
         }
 
+        async function loadStudentExams() {
+            try {
+                const data = await fetchStudentData("/students/exams");
+
+                if (!Array.isArray(data)) {
+                    throw new Error("Invalid examination data received from the server.");
+                }
+
+                if (active) {
+                    setExams(data);
+                    setExamsError("");
+                }
+            } catch (err) {
+                if (active) {
+                    setExamsError(
+                        err.message || "Failed to load your examinations."
+                    );
+                }
+            } finally {
+                if (active) setExamsLoading(false);
+            }
+        }
+
+        async function loadSchoolEvents() {
+            try {
+                const data = await fetchStudentData("/students/events");
+
+                if (!Array.isArray(data)) {
+                    throw new Error("Invalid school events data received from the server.");
+                }
+
+                if (active) {
+                    setEvents(data);
+                    setEventsError("");
+                }
+            } catch (err) {
+                if (active) {
+                    setEventsError(
+                        err.message || "Failed to load school events."
+                    );
+                }
+            } finally {
+                if (active) setEventsLoading(false);
+            }
+        }
+
         loadStudentProfile();
+        loadStudentLectures();
+        loadStudentAssignments();
+        loadStudentExams();
+        loadSchoolEvents();
 
         return () => {
             active = false;
@@ -103,12 +260,67 @@ export default function StudentDashboard() {
     }, []);
 
     const studentName = student
-        ? `${student.firstName} ${student.lastName || ""}`.trim()
+        ? `${student.firstName || ""} ${student.lastName || ""}`.trim()
         : user.username || "Student";
 
-    const studentInitial = student
-        ? student.firstName?.charAt(0).toUpperCase() || "S"
-        : (user.username || "S").charAt(0).toUpperCase();
+    const studentInitial = (
+        student?.firstName?.charAt(0) ||
+        user.username?.charAt(0) ||
+        "S"
+    ).toUpperCase();
+
+    // Determine upcoming examinations and school events.
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const isUpcoming = (dateValue) => {
+        if (!dateValue) return false;
+
+        const date = new Date(`${dateValue}T00:00:00`);
+
+        return !Number.isNaN(date.getTime()) && date >= today;
+    };
+
+    const upcomingExams = exams
+        .filter((exam) => isUpcoming(exam.examDate))
+        .sort((a, b) => a.examDate.localeCompare(b.examDate));
+
+    const upcomingEvents = events
+        .filter((event) => isUpcoming(event.date))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+    const nextExam = upcomingExams[0];
+
+    const statistics = [
+        {
+            title: "Scheduled Lessons",
+            value: lecturesLoading ? "..." : lectures.length,
+            description: "Your scheduled lessons",
+            icon: BookOpen,
+            color: "bg-blue-50 text-blue-700",
+        },
+        {
+            title: "Assignments",
+            value: assignmentsLoading ? "..." : assignments.length,
+            description: "Assignments from your enrolled subjects",
+            icon: ClipboardList,
+            color: "bg-purple-50 text-purple-700",
+        },
+        {
+            title: "Upcoming Exams",
+            value: examsLoading ? "..." : upcomingExams.length,
+            description: "Scheduled examinations",
+            icon: Award,
+            color: "bg-amber-50 text-amber-700",
+        },
+        {
+            title: "School Events",
+            value: eventsLoading ? "..." : upcomingEvents.length,
+            description: "Upcoming school activities",
+            icon: CalendarDays,
+            color: "bg-green-50 text-green-700",
+        },
+    ];
 
     const logout = () => {
         localStorage.removeItem("token");
@@ -120,6 +332,7 @@ export default function StudentDashboard() {
     return (
         <div className="min-h-screen bg-gray-50">
 
+            {/* Mobile sidebar overlay */}
             {sidebarOpen && (
                 <div
                     className="fixed inset-0 z-40 bg-black/40 lg:hidden"
@@ -127,12 +340,12 @@ export default function StudentDashboard() {
                 />
             )}
 
+            {/* Sidebar */}
             <aside
                 className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-[#650d27] text-white transition-transform duration-300 lg:translate-x-0 ${
                     sidebarOpen ? "translate-x-0" : "-translate-x-full"
                 }`}
             >
-
                 <div className="flex items-center gap-3 border-b border-white/10 px-6 py-6">
                     <div className="rounded-xl bg-yellow-400 p-3 text-[#650d27]">
                         <GraduationCap size={27} />
@@ -158,15 +371,14 @@ export default function StudentDashboard() {
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-4 py-6">
-
                     <p className="mb-4 px-3 text-xs font-bold uppercase tracking-widest text-gray-400">
                         Student Menu
                     </p>
 
                     <nav className="space-y-2">
-                        {navigation.map((item, index) => {
+                        {navigation.map((item) => {
                             const Icon = item.icon;
-                            const active = index === 0;
+                            const active = location.pathname === item.path;
 
                             return (
                                 <Link
@@ -180,7 +392,6 @@ export default function StudentDashboard() {
                                     }`}
                                 >
                                     <Icon size={19} />
-
                                     {item.name}
 
                                     {active && (
@@ -199,9 +410,13 @@ export default function StudentDashboard() {
                             Account
                         </p>
 
-                        <button className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-200 transition hover:bg-white/10">
+                        <button
+                            type="button"
+                            onClick={() => navigate("/students/profile")}
+                            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-gray-200 transition hover:bg-white/10"
+                        >
                             <Settings size={19} />
-                            Settings
+                            My Account
                         </button>
                     </div>
                 </div>
@@ -209,7 +424,6 @@ export default function StudentDashboard() {
                 {/* Sidebar footer */}
                 <div className="border-t border-white/10 p-4">
                     <div className="flex items-center gap-3 rounded-xl bg-white/10 p-3">
-
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-yellow-400 font-bold text-[#650d27]">
                             {studentInitial}
                         </div>
@@ -227,6 +441,7 @@ export default function StudentDashboard() {
                         <button
                             onClick={logout}
                             title="Logout"
+                            aria-label="Logout"
                             className="text-gray-300 transition hover:text-yellow-400"
                         >
                             <LogOut size={19} />
@@ -240,9 +455,7 @@ export default function StudentDashboard() {
 
                 {/* Topbar */}
                 <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-gray-200 bg-white px-5 shadow-sm sm:px-8">
-
                     <div className="flex items-center gap-4">
-
                         <button
                             onClick={() => setSidebarOpen(true)}
                             className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden"
@@ -263,18 +476,19 @@ export default function StudentDashboard() {
                     </div>
 
                     <div className="flex items-center gap-4">
-
                         <button
                             className="relative rounded-full p-2 text-gray-500 transition hover:bg-gray-100"
                             aria-label="Notifications"
+                            onClick={() => navigate("/students/events")}
                         >
                             <Bell size={22} />
 
-                            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
+                            {!eventsLoading && upcomingEvents.length > 0 && (
+                                <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500" />
+                            )}
                         </button>
 
                         <div className="hidden items-center gap-3 border-l border-gray-200 pl-4 sm:flex">
-
                             <div className="text-right">
                                 <p className="text-sm font-bold text-gray-800">
                                     {studentName}
@@ -294,30 +508,40 @@ export default function StudentDashboard() {
 
                 <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
 
-                    {/* Profile loading and error messages */}
-                    {loading && (
+                    {/* Profile loading and errors */}
+                    {profileLoading && (
                         <div className="mb-6 rounded-xl bg-blue-50 p-4 text-sm text-blue-700">
                             Loading your student profile...
                         </div>
                     )}
 
-                    {error && (
+                    {profileError && (
                         <div className="mb-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">
-                            {error}
+                            {profileError}
+                        </div>
+                    )}
+
+                    {lecturesError && (
+                        <div className="mb-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                            Unable to load scheduled lessons: {lecturesError}
+                        </div>
+                    )}
+
+                    {assignmentsError && (
+                        <div className="mb-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                            Unable to load assignments: {assignmentsError}
                         </div>
                     )}
 
                     {/* Welcome banner */}
                     <section className="relative mb-8 overflow-hidden rounded-2xl bg-gradient-to-r from-[#650d27] to-[#920e38] p-7 text-white shadow-lg sm:p-10">
-
                         <div className="relative z-10 max-w-2xl">
-
                             <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-yellow-400">
                                 Student Dashboard
                             </p>
 
                             <h1 className="text-3xl font-extrabold sm:text-4xl">
-                                Welcome back, {loading ? "..." : student?.firstName || "Student"}!
+                                Welcome back, {profileLoading ? "..." : student?.firstName || studentName}!
                             </h1>
 
                             <p className="mt-4 max-w-xl text-sm leading-7 text-gray-200 sm:text-base">
@@ -327,7 +551,6 @@ export default function StudentDashboard() {
                             </p>
 
                             <div className="mt-6 flex flex-wrap gap-3">
-
                                 <button
                                     onClick={() => navigate("/students/subjects")}
                                     className="flex items-center gap-2 rounded-lg bg-yellow-400 px-5 py-3 text-sm font-bold text-[#650d27] transition hover:bg-yellow-300"
@@ -358,7 +581,6 @@ export default function StudentDashboard() {
                     {/* Student information */}
                     {student && (
                         <section className="mb-8 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-
                             <div className="mb-5 flex items-center justify-between">
                                 <div>
                                     <h2 className="font-bold text-gray-800">
@@ -377,7 +599,6 @@ export default function StudentDashboard() {
                             </div>
 
                             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-
                                 <div>
                                     <p className="text-xs text-gray-500">
                                         Full Name
@@ -423,7 +644,6 @@ export default function StudentDashboard() {
 
                     {/* Page heading */}
                     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-
                         <div>
                             <h2 className="text-xl font-extrabold text-gray-800">
                                 Academic Overview
@@ -442,7 +662,6 @@ export default function StudentDashboard() {
 
                     {/* Statistics */}
                     <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-
                         {statistics.map((stat) => {
                             const Icon = stat.icon;
 
@@ -452,7 +671,6 @@ export default function StudentDashboard() {
                                     className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
                                 >
                                     <div className="flex items-center justify-between">
-
                                         <div>
                                             <p className="text-sm font-medium text-gray-500">
                                                 {stat.title}
@@ -476,14 +694,11 @@ export default function StudentDashboard() {
                         })}
                     </section>
 
-                    {/* Lower dashboard sections */}
+                    {/* Academic information and announcements */}
                     <div className="mt-8 grid gap-6 xl:grid-cols-3">
 
-                        {/* Academic information */}
                         <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm xl:col-span-2">
-
                             <div className="flex items-center justify-between">
-
                                 <div>
                                     <h3 className="font-bold text-gray-800">
                                         Academic Information
@@ -498,7 +713,6 @@ export default function StudentDashboard() {
                             </div>
 
                             <div className="mt-6 grid gap-4 sm:grid-cols-2">
-
                                 <Link
                                     to="/students/assignments"
                                     className="group rounded-xl border border-gray-100 p-5 transition hover:border-[#790d29]/30 hover:bg-[#790d29]/5"
@@ -510,7 +724,10 @@ export default function StudentDashboard() {
                                     </h4>
 
                                     <p className="mt-2 text-sm text-gray-500">
-                                        View and track your assignments.
+                                        {assignmentsLoading
+                                            ? "Loading your assignments..."
+                                            : `${assignments.length} assignments available.`
+                                        }
                                     </p>
 
                                     <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#790d29]">
@@ -543,9 +760,7 @@ export default function StudentDashboard() {
 
                         {/* Announcements */}
                         <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-
                             <div className="flex items-center justify-between">
-
                                 <div>
                                     <h3 className="font-bold text-gray-800">
                                         Announcements
@@ -559,30 +774,149 @@ export default function StudentDashboard() {
                                 <Bell className="text-[#790d29]" size={23} />
                             </div>
 
-                            <div className="mt-8 flex flex-col items-center py-6 text-center">
+                            <div className="mt-5 space-y-4">
+                                {eventsLoading && (
+                                    <p className="py-6 text-center text-sm text-gray-500">
+                                        Loading school announcements...
+                                    </p>
+                                )}
 
-                                <div className="rounded-full bg-gray-100 p-4 text-gray-400">
-                                    <Bell size={25} />
-                                </div>
+                                {eventsError && (
+                                    <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                                        {eventsError}
+                                    </p>
+                                )}
 
-                                <p className="mt-4 text-sm font-semibold text-gray-700">
-                                    No announcements yet
-                                </p>
+                                {!eventsLoading && !eventsError && upcomingEvents.length === 0 && (
+                                    <div className="flex flex-col items-center py-6 text-center">
+                                        <div className="rounded-full bg-gray-100 p-4 text-gray-400">
+                                            <Bell size={25} />
+                                        </div>
 
-                                <p className="mt-2 text-xs leading-5 text-gray-400">
-                                    Important school updates will appear here.
-                                </p>
+                                        <p className="mt-4 text-sm font-semibold text-gray-700">
+                                            No upcoming announcements
+                                        </p>
+
+                                        <p className="mt-2 text-xs leading-5 text-gray-400">
+                                            New school activities will appear here.
+                                        </p>
+                                    </div>
+                                )}
+
+                                {!eventsLoading && !eventsError && upcomingEvents.slice(0, 3).map((event) => (
+                                    <div
+                                        key={event.id}
+                                        className="rounded-xl border border-gray-100 p-4"
+                                    >
+                                        <div className="flex items-start gap-3">
+                                            <div className="rounded-lg bg-[#790d29]/10 p-2 text-[#790d29]">
+                                                <CalendarDays size={19} />
+                                            </div>
+
+                                            <div className="min-w-0">
+                                                <h4 className="font-semibold text-gray-800">
+                                                    {event.title || "School Event"}
+                                                </h4>
+
+                                                <p className="mt-1 text-xs text-gray-500">
+                                                    {formatDate(event.date)}
+                                                </p>
+
+                                                {event.startTime && (
+                                                    <p className="mt-1 text-xs text-gray-400">
+                                                        {formatTime(event.startTime)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+
+                                <Link
+                                    to="/students/events"
+                                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#790d29] hover:underline"
+                                >
+                                    View all events
+                                    <ChevronRight size={16} />
+                                </Link>
                             </div>
                         </section>
                     </div>
+
+                    {/* Upcoming examinations */}
+                    <section className="mt-6 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                        <div className="flex items-center justify-between gap-3">
+                            <div>
+                                <h3 className="font-bold text-gray-800">
+                                    Upcoming Examinations
+                                </h3>
+
+                                <p className="mt-1 text-sm text-gray-500">
+                                    Your next scheduled examination
+                                </p>
+                            </div>
+
+                            <Award size={25} className="text-[#790d29]" />
+                        </div>
+
+                        {examsLoading && (
+                            <p className="mt-6 rounded-xl bg-gray-50 p-5 text-center text-sm text-gray-500">
+                                Loading your examinations...
+                            </p>
+                        )}
+
+                        {examsError && (
+                            <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-600">
+                                {examsError}
+                            </p>
+                        )}
+
+                        {!examsLoading && !examsError && !nextExam && (
+                            <p className="mt-6 rounded-xl bg-gray-50 p-5 text-center text-sm text-gray-500">
+                                There are no upcoming examinations at the moment.
+                            </p>
+                        )}
+
+                        {!examsLoading && !examsError && nextExam && (
+                            <div className="mt-6 flex flex-col justify-between gap-5 rounded-xl border border-gray-100 bg-gray-50 p-5 sm:flex-row sm:items-center">
+                                <div>
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-[#790d29]">
+                                        Next examination
+                                    </p>
+
+                                    <h4 className="mt-2 text-lg font-bold text-gray-800">
+                                        {nextExam.subjectName || "Scheduled Examination"}
+                                    </h4>
+
+                                    <p className="mt-2 text-sm text-gray-500">
+                                        {formatDate(nextExam.examDate)}
+                                    </p>
+
+                                    {nextExam.startTime && (
+                                        <p className="mt-1 flex items-center gap-2 text-sm text-gray-500">
+                                            <Clock size={15} />
+                                            {formatTime(nextExam.startTime)}
+                                            {nextExam.endTime && ` - ${formatTime(nextExam.endTime)}`}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <Link
+                                    to="/students/results"
+                                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#650d27] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#790d29]"
+                                >
+                                    View examinations
+                                    <ChevronRight size={17} />
+                                </Link>
+                            </div>
+                        )}
+                    </section>
 
                     {/* Timetable and fees */}
                     <div className="mt-6 grid gap-6 md:grid-cols-2">
 
                         <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-
                             <div className="flex items-center gap-3">
-
                                 <div className="rounded-xl bg-blue-50 p-3 text-blue-700">
                                     <Clock size={23} />
                                 </div>
@@ -599,14 +933,25 @@ export default function StudentDashboard() {
                             </div>
 
                             <p className="mt-6 rounded-xl bg-gray-50 p-5 text-center text-sm text-gray-500">
-                                Your class timetable will appear here.
+                                {lecturesLoading
+                                    ? "Loading your timetable..."
+                                    : lectures.length > 0
+                                        ? `${lectures.length} scheduled lessons available.`
+                                        : "Your class timetable will appear here."
+                                }
                             </p>
+
+                            <Link
+                                to="/students/timetable"
+                                className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#790d29] hover:underline"
+                            >
+                                View timetable
+                                <ChevronRight size={16} />
+                            </Link>
                         </section>
 
                         <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-
                             <div className="flex items-center gap-3">
-
                                 <div className="rounded-xl bg-yellow-50 p-3 text-yellow-700">
                                     <Wallet size={23} />
                                 </div>
@@ -625,6 +970,14 @@ export default function StudentDashboard() {
                             <p className="mt-6 rounded-xl bg-gray-50 p-5 text-center text-sm text-gray-500">
                                 Your school fee balance will appear here.
                             </p>
+
+                            <Link
+                                to="/students/fees"
+                                className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#790d29] hover:underline"
+                            >
+                                View fee information
+                                <ChevronRight size={16} />
+                            </Link>
                         </section>
                     </div>
 

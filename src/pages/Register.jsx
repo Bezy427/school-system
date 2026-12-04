@@ -112,11 +112,18 @@ export default function Register() {
       }
 
       if (!response.ok) {
+        console.error("Backend registration failure:", {
+          status: response.status,
+          response: data || responseText,
+        });
+
         throw new Error(
           data?.message ||
             data?.detail ||
             data?.error ||
-            `Registration failed. HTTP ${response.status}`
+            `Registration failed. HTTP ${response.status}: ${
+              responseText || "No response body"
+            }`
         );
       }
 
