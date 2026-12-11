@@ -85,16 +85,24 @@ export default function Login() {
 
       const user = await userResponse.json();
 
-      // Verify selected portal against the actual backend role
-      if (user.role !== role) {
-        throw new Error(
-          `Your account belongs to the ${user.role} portal. Please select the correct portal.`
-        );
+      const actualRole = String(user.role || "")
+          .replace(/^ROLE_/i, "")
+          .toUpperCase();
+
+      if (actualRole !== role) {
+          throw new Error(
+              `Your account belongs to the ${actualRole || "unknown"} portal. Please select the correct portal.`
+          );
       }
+
+      const authenticatedUser = {
+          ...user,
+          role: actualRole,
+      };
 
       // Save authentication details
       localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify(user));
+      localStorage.setItem("user", JSON.stringify(authenticatedUser));
 
       const dashboardRoutes = {
         PRINCIPAL: "/admin",

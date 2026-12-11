@@ -1,30 +1,69 @@
+// =====================================================
+// TEACHER EXAM RESULTS
+// =====================================================
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+export async function getTeacherExams() {
+  const response = await fetch(
+    `${API_URL}/results/teacher/exams`,
+    {
+      method: "GET",
+      headers: getHeaders(),
+    }
+  );
 
-function getHeaders() {
-    const token = localStorage.getItem("token");
+  const data = await handleResponse(
+    response,
+    "Failed to load your exams."
+  );
 
-    return {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-    };
+  return Array.isArray(data) ? data : [];
 }
 
-export async function getAllTeachers() {
-    const response = await fetch(`${API_URL}/teachers`, {
-        method: "GET",
-        headers: getHeaders(),
-    });
-
-    const responseText = await response.text();
-
-    if (!response.ok) {
-        throw new Error(responseText || "Failed to load teachers.");
+export async function getStudentsForExam(examId) {
+  const response = await fetch(
+    `${API_URL}/results/teacher/exam/${examId}`,
+    {
+      method: "GET",
+      headers: getHeaders(),
     }
+  );
 
-    try {
-        return JSON.parse(responseText);
-    } catch {
-        throw new Error("The server returned invalid teacher data.");
+  const data = await handleResponse(
+    response,
+    "Failed to load students for this exam."
+  );
+
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createStudentResult(resultData) {
+  const response = await fetch(
+    `${API_URL}/results/teacher`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(resultData),
     }
+  );
+
+  return handleResponse(
+    response,
+    "Failed to save student result."
+  );
+}
+
+export async function updateStudentResult(resultId, resultData) {
+  const response = await fetch(
+    `${API_URL}/results/teacher/${resultId}`,
+    {
+      method: "PUT",
+      headers: getHeaders(),
+      body: JSON.stringify(resultData),
+    }
+  );
+
+  return handleResponse(
+    response,
+    "Failed to update student result."
+  );
 }

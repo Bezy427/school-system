@@ -13,6 +13,8 @@ import StudentProfile from "./pages/student/StudentProfile";
 import StudentSubjects from "./pages/student/StudentSubjects";
 import Assignments from "./pages/student/Assignments";
 
+import TeacherDashboard from "./pages/teacher/TeacherDashboard";
+
 import ProtectedRoute from "./components/ProtectedRoute";
 
 export default function App() {
@@ -22,6 +24,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
+      {/* Principal routes */}
       <Route
         path="/admin"
         element={
@@ -40,6 +43,7 @@ export default function App() {
         }
       />
 
+      {/* Student routes */}
       <Route
         path="/students"
         element={
@@ -72,6 +76,16 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["STUDENT"]}>
             <Assignments />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Teacher routes */}
+      <Route
+        path="/teachers"
+        element={
+          <ProtectedRoute allowedRoles={["TEACHER"]}>
+            <TeacherDashboard />
           </ProtectedRoute>
         }
       />
