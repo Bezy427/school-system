@@ -1,6 +1,14 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  GraduationCap,
+  LayoutDashboard,
+  UserRound,
+  BookOpen,
+  ClipboardList,
+  Award,
+} from "lucide-react";
 
 import {
   getTeacherSubmissions,
@@ -11,17 +19,21 @@ import {
   createTeacherAssignment,
   updateTeacherAssignment,
   deleteTeacherAssignment,
+  getTeacherExams,
+  getStudentsForExam,
+  createStudentResult,
+  updateStudentResult,
 } from "../../services/teacherService";
 
 import "./TeacherDashboard.css";
 
 const navigation = [
-  { id: "overview", label: "Overview", icon: "▦" },
-  { id: "subjects", label: "My Subjects", icon: "▤" },
-  { id: "assignments", label: "Assignments", icon: "✎" },
-  { id: "submissions", label: "Submissions", icon: "▣" },
-  { id: "results", label: "Student Results", icon: "▥" },
-  { id: "profile", label: "My Profile", icon: "◉" },
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "subjects", label: "My Subjects", icon: BookOpen },
+  { id: "assignments", label: "Assignments", icon: ClipboardList },
+  { id: "submissions", label: "Submissions", icon: ClipboardList },
+  { id: "results", label: "Student Results", icon: Award },
+  { id: "profile", label: "My Profile", icon: UserRound },
 ];
 
 function getTeacherName(user) {
@@ -1310,7 +1322,7 @@ const renderResults = () => (
     <div className="teacher-dashboard">
       <aside className="teacher-sidebar">
         <div className="teacher-brand">
-          <div className="school-logo">DG</div>
+          <div className="school-logo"><GraduationCap size={27} /></div>
 
           <div>
             <h2>DOMBOTOMBO</h2>
@@ -1329,7 +1341,9 @@ const renderResults = () => (
               }`}
               onClick={() => setActivePage(item.id)}
             >
-              <span className="nav-icon">{item.icon}</span>
+              <span className="nav-icon">
+                <item.icon size={19} />
+              </span>
               <span>{item.label}</span>
 
               {item.id === "submissions" &&
