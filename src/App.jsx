@@ -5,7 +5,7 @@ import Home from "./pages/public/Home";
 import Login from "./pages/public/Login";
 import Register from "./pages/Register";
 import AdminStudents from "./pages/admin/AdminStudents";
-
+import AdminEnrollments from "./pages/admin/AdminEnrollments";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import PrincipalLectures from "./pages/admin/PrincipalLectures";
 
@@ -40,6 +40,15 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
             <AdminStudents />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route 
+        path="/admin/enrollments"
+        element={
+          <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+            <AdminEnrollments />
           </ProtectedRoute>
         }
       />

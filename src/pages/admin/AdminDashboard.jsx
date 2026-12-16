@@ -43,6 +43,7 @@ import {
 const navigation = [
     { name: "Dashboard", path: "/admin", icon: LayoutDashboard },
     { name: "Students", path: "/admin/students", icon: GraduationCap },
+    { name: "Enrollments", path: "/admin/enrollments", icon: ClipboardList },
     { name: "Teachers", path: "/admin/teachers", icon: Users },
     { name: "Classes", path: "/admin/lectures", icon: School },
     { name: "Departments", path: "/admin/departments", icon: BookOpen },
