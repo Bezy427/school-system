@@ -4,6 +4,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Home from "./pages/public/Home";
 import Login from "./pages/public/Login";
 import Register from "./pages/Register";
+import AdminStudents from "./pages/admin/AdminStudents";
 
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import PrincipalLectures from "./pages/admin/PrincipalLectures";
@@ -35,10 +36,10 @@ export default function App() {
       />
 
       <Route
-        path="/admin/lectures"
+        path="/admin/students"
         element={
           <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-            <PrincipalLectures />
+            <AdminStudents />
           </ProtectedRoute>
         }
       />
