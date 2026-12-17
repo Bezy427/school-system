@@ -20,7 +20,10 @@ import {
     Settings,
 } from "lucide-react";
 
-import { getMyStudentProfile } from "../../services/studentService";
+import {
+    getMyStudentProfile,
+    getMyStudentEnrollments,
+} from "../../services/studentService";
 import { getStudentLectures } from "../../services/lectureService";
 import { getMyAssignments } from "../../services/assignmentService";
 
@@ -97,22 +100,37 @@ function formatTime(timeValue) {
     });
 }
 
+// Compare academic years numerically when possible.
+function compareAcademicYears(a, b) {
+    const yearA = Number(a);
+    const yearB = Number(b);
+
+    if (Number.isFinite(yearA) && Number.isFinite(yearB)) {
+        return yearA - yearB;
+    }
+
+    return String(a || "").localeCompare(String(b || ""));
+}
+
 export default function StudentDashboard() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
     const [student, setStudent] = useState(null);
+    const [enrollments, setEnrollments] = useState([]);
     const [lectures, setLectures] = useState([]);
     const [assignments, setAssignments] = useState([]);
     const [exams, setExams] = useState([]);
     const [events, setEvents] = useState([]);
 
     const [profileLoading, setProfileLoading] = useState(true);
+    const [enrollmentsLoading, setEnrollmentsLoading] = useState(true);
     const [lecturesLoading, setLecturesLoading] = useState(true);
     const [assignmentsLoading, setAssignmentsLoading] = useState(true);
     const [examsLoading, setExamsLoading] = useState(true);
     const [eventsLoading, setEventsLoading] = useState(true);
 
     const [profileError, setProfileError] = useState("");
+    const [enrollmentsError, setEnrollmentsError] = useState("");
     const [lecturesError, setLecturesError] = useState("");
     const [assignmentsError, setAssignmentsError] = useState("");
     const [examsError, setExamsError] = useState("");
@@ -151,6 +169,29 @@ export default function StudentDashboard() {
             }
         }
 
+        async function loadStudentEnrollments() {
+            try {
+                const data = await getMyStudentEnrollments();
+
+                if (!Array.isArray(data)) {
+                    throw new Error("Invalid enrollment data received from the server.");
+                }
+
+                if (active) {
+                    setEnrollments(data);
+                    setEnrollmentsError("");
+                }
+            } catch (err) {
+                if (active) {
+                    setEnrollmentsError(
+                        err.message || "Failed to load your enrollment information."
+                    );
+                }
+            } finally {
+                if (active) setEnrollmentsLoading(false);
+            }
+        }
+
         async function loadStudentLectures() {
             try {
                 const data = await getStudentLectures();
@@ -186,7 +227,6 @@ export default function StudentDashboard() {
                 }
 
                 if (active) {
-                    console.log("Dashboard assignments:", data);
                     setAssignments(data);
                 }
             } catch (err) {
@@ -249,6 +289,7 @@ export default function StudentDashboard() {
         }
 
         loadStudentProfile();
+        loadStudentEnrollments();
         loadStudentLectures();
         loadStudentAssignments();
         loadStudentExams();
@@ -268,6 +309,36 @@ export default function StudentDashboard() {
         user.username?.charAt(0) ||
         "S"
     ).toUpperCase();
+
+    // Determine the latest academic year from the student's enrollment history.
+    const latestEnrollment = enrollments.length > 0
+        ? [...enrollments].sort((a, b) =>
+            compareAcademicYears(b.academicYear, a.academicYear)
+        )[0]
+        : null;
+
+    const currentAcademicYear = latestEnrollment?.academicYear || null;
+
+    // Only count distinct subjects in the latest academic year.
+    const currentYearEnrollments = currentAcademicYear
+        ? enrollments.filter(
+            (enrollment) =>
+                String(enrollment.academicYear) === String(currentAcademicYear)
+        )
+        : [];
+
+    const registeredSubjects = new Set(
+        currentYearEnrollments.map((enrollment) =>
+            enrollment.subjectId ?? enrollment.subjectName
+        ).filter(Boolean)
+    );
+
+    const currentGrade =
+        latestEnrollment?.form ||
+        student?.grade ||
+        "Not assigned";
+
+    const registeredSubjectCount = registeredSubjects.size;
 
     // Determine upcoming examinations and school events.
     const today = new Date();
@@ -293,31 +364,31 @@ export default function StudentDashboard() {
 
     const statistics = [
         {
+            title: "Registered Subjects",
+            value: enrollmentsLoading ? "..." : registeredSubjectCount,
+            description: "Subjects in your latest academic year",
+            icon: BookOpen,
+            color: "bg-blue-50 text-blue-700",
+        },
+        {
             title: "Scheduled Lessons",
             value: lecturesLoading ? "..." : lectures.length,
             description: "Your scheduled lessons",
-            icon: BookOpen,
-            color: "bg-blue-50 text-blue-700",
+            icon: Clock,
+            color: "bg-purple-50 text-purple-700",
         },
         {
             title: "Assignments",
             value: assignmentsLoading ? "..." : assignments.length,
             description: "Assignments from your enrolled subjects",
             icon: ClipboardList,
-            color: "bg-purple-50 text-purple-700",
+            color: "bg-amber-50 text-amber-700",
         },
         {
             title: "Upcoming Exams",
             value: examsLoading ? "..." : upcomingExams.length,
             description: "Scheduled examinations",
             icon: Award,
-            color: "bg-amber-50 text-amber-700",
-        },
-        {
-            title: "School Events",
-            value: eventsLoading ? "..." : upcomingEvents.length,
-            description: "Upcoming school activities",
-            icon: CalendarDays,
             color: "bg-green-50 text-green-700",
         },
     ];
@@ -508,7 +579,7 @@ export default function StudentDashboard() {
 
                 <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
 
-                    {/* Profile loading and errors */}
+                    {/* Loading and errors */}
                     {profileLoading && (
                         <div className="mb-6 rounded-xl bg-blue-50 p-4 text-sm text-blue-700">
                             Loading your student profile...
@@ -518,6 +589,12 @@ export default function StudentDashboard() {
                     {profileError && (
                         <div className="mb-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">
                             {profileError}
+                        </div>
+                    )}
+
+                    {enrollmentsError && (
+                        <div className="mb-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                            Unable to load your enrollment information: {enrollmentsError}
                         </div>
                     )}
 
@@ -588,7 +665,7 @@ export default function StudentDashboard() {
                                     </h2>
 
                                     <p className="mt-1 text-sm text-gray-500">
-                                        Your registered school details
+                                        Your registered school and academic details
                                     </p>
                                 </div>
 
@@ -598,7 +675,7 @@ export default function StudentDashboard() {
                                 />
                             </div>
 
-                            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                                 <div>
                                     <p className="text-xs text-gray-500">
                                         Full Name
@@ -621,11 +698,37 @@ export default function StudentDashboard() {
 
                                 <div>
                                     <p className="text-xs text-gray-500">
-                                        Grade
+                                        Current Grade
                                     </p>
 
                                     <p className="mt-1 font-semibold text-gray-800">
-                                        {student.grade || "Not assigned"}
+                                        {enrollmentsLoading ? "Loading..." : currentGrade}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-xs text-gray-500">
+                                        Academic Year
+                                    </p>
+
+                                    <p className="mt-1 font-semibold text-gray-800">
+                                        {enrollmentsLoading
+                                            ? "Loading..."
+                                            : currentAcademicYear || "Not assigned"
+                                        }
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="text-xs text-gray-500">
+                                        Registered Subjects
+                                    </p>
+
+                                    <p className="mt-1 font-semibold text-gray-800">
+                                        {enrollmentsLoading
+                                            ? "Loading..."
+                                            : registeredSubjectCount
+                                        }
                                     </p>
                                 </div>
 
@@ -638,6 +741,16 @@ export default function StudentDashboard() {
                                         {student.email || "Not available"}
                                     </p>
                                 </div>
+                            </div>
+
+                            <div className="mt-6 border-t border-gray-100 pt-4">
+                                <Link
+                                    to="/students/subjects"
+                                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#790d29] hover:underline"
+                                >
+                                    View enrollment history
+                                    <ChevronRight size={16} />
+                                </Link>
                             </div>
                         </section>
                     )}
