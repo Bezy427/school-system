@@ -27,6 +27,7 @@ import {
   updateStudentAttendance,
   getSubjectAttendance,
   getSubjectAttendanceSummary,
+  getStudentsForAttendance,
 } from "../../services/teacherService";
 
 import "./TeacherDashboard.css";
@@ -86,7 +87,10 @@ function TeacherDashboard() {
 
   // Teacher subjects
   const [subjects, setSubjects] = useState([]);
-  const [subjectsLoading, setSubjectsLoading] = useState(true);
+  const [attendanceStudents, setAttendanceStudents] = useState([]);
+  const [attendanceStudentsLoading, setAttendanceStudentsLoading] = useState(false);
+  const [attendanceStudentsError, setAttendanceStudentsError] = useState("");
+  const [subjectsLoading, setSubjectsLoading] = useState(false);
   const [subjectsError, setSubjectsError] = useState("");
 
   // Assignments
@@ -477,24 +481,75 @@ const [attendanceUpdatingId, setAttendanceUpdatingId] = useState(null);
       setAttendanceLoading(false);
     }
   };
+  const loadAttendanceStudents = async (
+    subjectId = attendanceSubjectId,
+    academicYear = attendanceAcademicYear
+  ) => {
+    if (!subjectId || !/^\d{4}$/.test(academicYear.trim())) {
+      setAttendanceStudents([]);
+      setAttendanceStudentId("");
+      setAttendanceStudentsError("");
+      return;
+    }
+
+    setAttendanceStudentsLoading(true);
+    setAttendanceStudentsError("");
+    setAttendanceStudentId("");
+
+    try {
+      const data = await getStudentsForAttendance(
+        subjectId,
+        academicYear.trim()
+      );
+
+      setAttendanceStudents(data);
+    } catch (err) {
+      setAttendanceStudents([]);
+      setAttendanceStudentsError(
+        err.message || "Unable to load enrolled students."
+      );
+    } finally {
+      setAttendanceStudentsLoading(false);
+    }
+  };
 
   const handleAttendanceSubjectChange = async (event) => {
     const subjectId = event.target.value;
+
     setAttendanceSubjectId(subjectId);
+    setAttendanceStudentId("");
     setAttendanceSuccess("");
     setAttendanceError("");
-    await loadAttendance(subjectId, attendanceAcademicYear);
+
+    setAttendanceStudents([]);
+
+    await Promise.all([
+      loadAttendance(subjectId, attendanceAcademicYear),
+      loadAttendanceStudents(subjectId, attendanceAcademicYear),
+    ]);
   };
 
   const handleAttendanceYearChange = async (event) => {
     const academicYear = event.target.value;
+
     setAttendanceAcademicYear(academicYear);
+    setAttendanceStudentId("");
     setAttendanceSuccess("");
-    if (attendanceSubjectId && /^\d{4}$/.test(academicYear)) {
-      await loadAttendance(attendanceSubjectId, academicYear);
+    setAttendanceError("");
+    setAttendanceStudents([]);
+
+    if (
+      attendanceSubjectId &&
+      /^\d{4}$/.test(academicYear.trim())
+    ) {
+      await Promise.all([
+        loadAttendance(attendanceSubjectId, academicYear),
+        loadAttendanceStudents(attendanceSubjectId, academicYear),
+      ]);
     } else {
       setAttendanceRecords([]);
       setAttendanceSummary([]);
+      setAttendanceStudents([]);
     }
   };
 
@@ -513,8 +568,8 @@ const [attendanceUpdatingId, setAttendanceUpdatingId] = useState(null);
       return;
     }
 
-    if (!attendanceStudentId || Number(attendanceStudentId) <= 0) {
-      setAttendanceError("Enter a valid student ID.");
+    if (!attendanceStudentId) {
+      setAttendanceError("Please select a student.");
       return;
     }
 
@@ -1222,23 +1277,53 @@ const handleSaveStudentResult = async (result) => {
             <div>
               <h3>Mark Student Attendance</h3>
               <p>
-                Enter the student's ID and record their attendance for the
-                selected subject and academic year.
+                Select an enrolled student and record their attendance
+                for the selected subject and academic year.
               </p>
             </div>
           </div>
 
           <form onSubmit={handleMarkAttendance} className="attendance-form">
-            <label htmlFor="attendance-student-id">Student ID</label>
-            <input
+            <label htmlFor="attendance-student-id">
+              Select Student
+            </label>
+
+            <select
               id="attendance-student-id"
-              type="number"
-              min="1"
               value={attendanceStudentId}
               onChange={(event) => setAttendanceStudentId(event.target.value)}
-              placeholder="Enter student ID"
               required
-            />
+              disabled={
+                !attendanceSubjectId ||
+                attendanceStudentsLoading ||
+                attendanceStudents.length === 0
+              }
+            >
+              <option value="">
+                {!attendanceSubjectId
+                  ? "Select a subject first"
+                  : attendanceStudentsLoading
+                  ? "Loading enrolled students..."
+                  : attendanceStudents.length === 0
+                  ? "No students enrolled for this year"
+                  : "Choose a student"}
+              </option>
+
+              {attendanceStudents.map((student) => (
+                <option
+                  key={student.studentId}
+                  value={student.studentId}
+                >
+                  {student.studentName} ({student.registrationNumber})
+                </option>
+              ))}
+            </select>
+
+            {attendanceStudentsError && (
+              <div className="teacher-error">
+                {attendanceStudentsError}
+              </div>
+            )}
 
             <label htmlFor="attendance-date">Attendance date</label>
             <input
