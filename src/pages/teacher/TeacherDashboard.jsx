@@ -23,6 +23,10 @@ import {
   getStudentsForExam,
   createStudentResult,
   updateStudentResult,
+  markStudentAttendance,
+  updateStudentAttendance,
+  getSubjectAttendance,
+  getSubjectAttendanceSummary,
 } from "../../services/teacherService";
 
 import "./TeacherDashboard.css";
@@ -33,6 +37,7 @@ const navigation = [
   { id: "assignments", label: "Assignments", icon: ClipboardList },
   { id: "submissions", label: "Submissions", icon: ClipboardList },
   { id: "results", label: "Student Results", icon: Award },
+  { id: "attendance", label: "Attendance", icon: ClipboardList },
   { id: "profile", label: "My Profile", icon: UserRound },
 ];
 
@@ -124,6 +129,24 @@ const [examResultsError, setExamResultsError] = useState("");
 
 const [resultSavingId, setResultSavingId] = useState(null);
 const [resultSuccess, setResultSuccess] = useState("");
+
+// Attendance register
+const [attendanceSubjectId, setAttendanceSubjectId] = useState("");
+const [attendanceAcademicYear, setAttendanceAcademicYear] = useState(
+  String(new Date().getFullYear())
+);
+const [attendanceDate, setAttendanceDate] = useState(
+  new Date().toLocaleDateString("en-CA")
+);
+const [attendanceStudentId, setAttendanceStudentId] = useState("");
+const [attendanceStatus, setAttendanceStatus] = useState("PRESENT");
+const [attendanceRecords, setAttendanceRecords] = useState([]);
+const [attendanceSummary, setAttendanceSummary] = useState([]);
+const [attendanceLoading, setAttendanceLoading] = useState(false);
+const [attendanceSaving, setAttendanceSaving] = useState(false);
+const [attendanceError, setAttendanceError] = useState("");
+const [attendanceSuccess, setAttendanceSuccess] = useState("");
+const [attendanceUpdatingId, setAttendanceUpdatingId] = useState(null);
 
   const user = useMemo(() => {
     try {
@@ -418,6 +441,135 @@ const [resultSuccess, setResultSuccess] = useState("");
       );
     } finally {
       setGradingId(null);
+    }
+  };
+
+  // =====================================================
+  // ATTENDANCE REGISTER
+  // =====================================================
+
+  const loadAttendance = async (
+    subjectId = attendanceSubjectId,
+    academicYear = attendanceAcademicYear
+  ) => {
+    if (!subjectId || !academicYear.trim()) {
+      setAttendanceRecords([]);
+      setAttendanceSummary([]);
+      return;
+    }
+
+    setAttendanceLoading(true);
+    setAttendanceError("");
+
+    try {
+      const [records, summary] = await Promise.all([
+        getSubjectAttendance(subjectId, academicYear.trim()),
+        getSubjectAttendanceSummary(subjectId, academicYear.trim()),
+      ]);
+
+      setAttendanceRecords(records);
+      setAttendanceSummary(summary);
+    } catch (err) {
+      setAttendanceError(
+        err.message || "Unable to load attendance records."
+      );
+    } finally {
+      setAttendanceLoading(false);
+    }
+  };
+
+  const handleAttendanceSubjectChange = async (event) => {
+    const subjectId = event.target.value;
+    setAttendanceSubjectId(subjectId);
+    setAttendanceSuccess("");
+    setAttendanceError("");
+    await loadAttendance(subjectId, attendanceAcademicYear);
+  };
+
+  const handleAttendanceYearChange = async (event) => {
+    const academicYear = event.target.value;
+    setAttendanceAcademicYear(academicYear);
+    setAttendanceSuccess("");
+    if (attendanceSubjectId && /^\d{4}$/.test(academicYear)) {
+      await loadAttendance(attendanceSubjectId, academicYear);
+    } else {
+      setAttendanceRecords([]);
+      setAttendanceSummary([]);
+    }
+  };
+
+  const handleMarkAttendance = async (event) => {
+    event.preventDefault();
+    setAttendanceError("");
+    setAttendanceSuccess("");
+
+    if (!attendanceSubjectId) {
+      setAttendanceError("Please select a subject.");
+      return;
+    }
+
+    if (!/^\d{4}$/.test(attendanceAcademicYear.trim())) {
+      setAttendanceError("Enter a valid four-digit academic year.");
+      return;
+    }
+
+    if (!attendanceStudentId || Number(attendanceStudentId) <= 0) {
+      setAttendanceError("Enter a valid student ID.");
+      return;
+    }
+
+    if (!attendanceDate) {
+      setAttendanceError("Please select the attendance date.");
+      return;
+    }
+
+    setAttendanceSaving(true);
+
+    try {
+      await markStudentAttendance({
+        studentId: Number(attendanceStudentId),
+        subjectId: Number(attendanceSubjectId),
+        date: attendanceDate,
+        status: attendanceStatus,
+        academicYear: attendanceAcademicYear.trim(),
+      });
+
+      setAttendanceSuccess("Attendance marked successfully.");
+      setAttendanceStudentId("");
+      await loadAttendance();
+    } catch (err) {
+      setAttendanceError(
+        err.message || "Unable to mark attendance."
+      );
+    } finally {
+      setAttendanceSaving(false);
+    }
+  };
+
+  const handleUpdateAttendanceStatus = async (record, status) => {
+    setAttendanceUpdatingId(record.id);
+    setAttendanceError("");
+    setAttendanceSuccess("");
+
+    try {
+      await updateStudentAttendance(record.id, {
+        studentId: record.studentId,
+        subjectId: record.subjectId,
+        date: record.date,
+        status,
+        academicYear: record.academicYear || attendanceAcademicYear,
+      });
+
+      setAttendanceSuccess(
+        `Attendance updated for ${record.studentName || "the student"}.`
+      );
+      await loadAttendance();
+    } catch (err) {
+      setAttendanceError(
+        err.message || "Unable to update attendance."
+      );
+    } finally {
+      setAttendanceUpdatingId(null);
     }
   };
 
@@ -997,8 +1149,241 @@ const handleSaveStudentResult = async (result) => {
   );
 
   // =====================================================
-// RESULTS PAGE
-// =====================================================
+  // ATTENDANCE PAGE
+  // =====================================================
+
+  const renderAttendance = () => {
+    const assignedSubjectNames = new Set(
+      subjects.map((subject) =>
+        typeof subject === "string" ? subject : subject.subjectName
+      )
+    );
+    const attendanceSubjects = allSubjects.filter((subject) =>
+      assignedSubjectNames.has(subject.subjectName)
+    );
+
+    return (
+      <section className="teacher-section">
+        <div className="teacher-section-heading">
+          <div>
+            <h2>Attendance Register</h2>
+            <p>Record and review attendance for your assigned subjects.</p>
+          </div>
+
+          <button
+            type="button"
+            className="teacher-refresh-button"
+            onClick={() => loadAttendance()}
+            disabled={attendanceLoading || !attendanceSubjectId}
+          >
+            {attendanceLoading ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+
+        <div className="results-exam-selector">
+          <label htmlFor="attendance-subject">Subject</label>
+          <select
+            id="attendance-subject"
+            value={attendanceSubjectId}
+            onChange={handleAttendanceSubjectChange}
+            disabled={allSubjectsLoading}
+          >
+            <option value="">
+              {allSubjectsLoading ? "Loading subjects..." : "Choose a subject"}
+            </option>
+            {attendanceSubjects.map((subject) => (
+              <option key={subject.id} value={subject.id}>
+                {subject.subjectName}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="attendance-year">Academic year</label>
+          <input
+            id="attendance-year"
+            type="number"
+            min="2000"
+            max="9999"
+            step="1"
+            value={attendanceAcademicYear}
+            onChange={handleAttendanceYearChange}
+          />
+        </div>
+
+        {attendanceError && (
+          <div className="teacher-error">{attendanceError}</div>
+        )}
+        {attendanceSuccess && (
+          <div className="teacher-success">{attendanceSuccess}</div>
+        )}
+
+        <div className="teacher-panel" style={{ marginBottom: "22px" }}>
+          <div className="panel-heading">
+            <div>
+              <h3>Mark Student Attendance</h3>
+              <p>
+                Enter the student's ID and record their attendance for the
+                selected subject and academic year.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleMarkAttendance} className="attendance-form">
+            <label htmlFor="attendance-student-id">Student ID</label>
+            <input
+              id="attendance-student-id"
+              type="number"
+              min="1"
+              value={attendanceStudentId}
+              onChange={(event) => setAttendanceStudentId(event.target.value)}
+              placeholder="Enter student ID"
+              required
+            />
+
+            <label htmlFor="attendance-date">Attendance date</label>
+            <input
+              id="attendance-date"
+              type="date"
+              value={attendanceDate}
+              onChange={(event) => setAttendanceDate(event.target.value)}
+              required
+            />
+
+            <label htmlFor="attendance-status">Status</label>
+            <select
+              id="attendance-status"
+              value={attendanceStatus}
+              onChange={(event) => setAttendanceStatus(event.target.value)}
+            >
+              <option value="PRESENT">Present</option>
+              <option value="ABSENT">Absent</option>
+              <option value="LATE">Late</option>
+              <option value="EXCUSED">Excused</option>
+            </select>
+
+            <button
+              type="submit"
+              className="grade-button"
+              disabled={attendanceSaving || !attendanceSubjectId}
+            >
+              {attendanceSaving ? "Saving..." : "Save Attendance"}
+            </button>
+          </form>
+        </div>
+
+        {!attendanceSubjectId ? (
+          <div className="teacher-empty-state">
+            <h4>Select a subject</h4>
+            <p>Choose one of your assigned subjects to view its attendance.</p>
+          </div>
+        ) : attendanceLoading ? (
+          <div className="teacher-loading">Loading attendance...</div>
+        ) : (
+          <>
+            <div className="submission-summary">
+              <span>
+                Students with records: <strong>{attendanceSummary.length}</strong>
+              </span>
+              <span>
+                Attendance records: <strong>{attendanceRecords.length}</strong>
+              </span>
+            </div>
+
+            {attendanceSummary.length > 0 && (
+              <div className="results-table-wrapper">
+                <table className="teacher-results-table">
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Registration No.</th>
+                      <th>Present</th>
+                      <th>Absent</th>
+                      <th>Late</th>
+                      <th>Excused</th>
+                      <th>Attendance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attendanceSummary.map((item) => (
+                      <tr key={`${item.studentId}-${item.subjectId}-${item.academicYear}`}>
+                        <td><strong>{item.studentName}</strong></td>
+                        <td>{item.registrationNumber || "—"}</td>
+                        <td>{item.presentCount}</td>
+                        <td>{item.absentCount}</td>
+                        <td>{item.lateCount}</td>
+                        <td>{item.excusedCount}</td>
+                        <td><strong>{Number(item.attendancePercentage || 0).toFixed(2)}%</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="panel-heading" style={{ marginTop: "28px" }}>
+              <div>
+                <h3>Attendance Records</h3>
+                <p>Update a record's status if a correction is required.</p>
+              </div>
+            </div>
+
+            {attendanceRecords.length === 0 ? (
+              <div className="teacher-empty-state">
+                <h4>No attendance records yet</h4>
+                <p>Records you create will appear here.</p>
+              </div>
+            ) : (
+              <div className="results-table-wrapper">
+                <table className="teacher-results-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Student</th>
+                      <th>Registration No.</th>
+                      <th>Status</th>
+                      <th>Update status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attendanceRecords.map((record) => (
+                      <tr key={record.id}>
+                        <td>{record.date}</td>
+                        <td><strong>{record.studentName}</strong></td>
+                        <td>{record.registrationNumber || "—"}</td>
+                        <td>{record.status}</td>
+                        <td>
+                          <select
+                            value={record.status}
+                            onChange={(event) =>
+                              handleUpdateAttendanceStatus(record, event.target.value)
+                            }
+                            disabled={attendanceUpdatingId === record.id}
+                            aria-label={`Update attendance for ${record.studentName}`}
+                          >
+                            <option value="PRESENT">Present</option>
+                            <option value="ABSENT">Absent</option>
+                            <option value="LATE">Late</option>
+                            <option value="EXCUSED">Excused</option>
+                          </select>
+                          {attendanceUpdatingId === record.id && (
+                            <small> Saving...</small>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    );
+  };
+
+  // =====================================================
+  // RESULTS PAGE
+  // =====================================================
 
 const renderResults = () => (
   <section className="teacher-section">
@@ -1268,6 +1653,9 @@ const renderResults = () => (
       case "submissions":
         return renderSubmissions();
 
+      case "attendance":
+        return renderAttendance();
+
       case "results":
         return (
           <section className="teacher-section">
@@ -1339,7 +1727,12 @@ const renderResults = () => (
               className={`teacher-nav-item ${
                 activePage === item.id ? "active" : ""
               }`}
-              onClick={() => setActivePage(item.id)}
+              onClick={() => {
+                setActivePage(item.id);
+                if (item.id === "attendance" && allSubjects.length === 0) {
+                  loadAllSubjects();
+                }
+              }}
             >
               <span className="nav-icon">
                 <item.icon size={19} />

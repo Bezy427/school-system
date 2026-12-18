@@ -305,3 +305,73 @@ export async function getAllSubjects() {
 
     return Array.isArray(data) ? data : [];
 }
+// =====================================================
+// TEACHER ATTENDANCE
+// =====================================================
+
+export async function markStudentAttendance(attendanceData) {
+    const response = await fetch(`${API_URL}/attendance/teacher`, {
+        method: "POST",
+        headers: getHeaders(),
+        body: JSON.stringify(attendanceData),
+    });
+
+    return handleResponse(
+        response,
+        "Failed to mark student attendance."
+    );
+}
+
+export async function updateStudentAttendance(attendanceId, attendanceData) {
+    const response = await fetch(
+        `${API_URL}/attendance/teacher/${attendanceId}`,
+        {
+            method: "PUT",
+            headers: getHeaders(),
+            body: JSON.stringify(attendanceData),
+        }
+    );
+
+    return handleResponse(
+        response,
+        "Failed to update student attendance."
+    );
+}
+
+export async function getSubjectAttendance(subjectId, academicYear) {
+    const params = new URLSearchParams({ academicYear });
+
+    const response = await fetch(
+        `${API_URL}/attendance/teacher/subject/${subjectId}?${params}`,
+        {
+            method: "GET",
+            headers: getHeaders(),
+        }
+    );
+
+    const data = await handleResponse(
+        response,
+        "Failed to load subject attendance."
+    );
+
+    return Array.isArray(data) ? data : [];
+}
+
+export async function getSubjectAttendanceSummary(subjectId, academicYear) {
+    const params = new URLSearchParams({ academicYear });
+
+    const response = await fetch(
+        `${API_URL}/attendance/teacher/subject/${subjectId}/summary?${params}`,
+        {
+            method: "GET",
+            headers: getHeaders(),
+        }
+    );
+
+    const data = await handleResponse(
+        response,
+        "Failed to load attendance summary."
+    );
+
+    return Array.isArray(data) ? data : [];
+}
