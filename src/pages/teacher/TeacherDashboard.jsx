@@ -8,6 +8,7 @@ import {
   BookOpen,
   ClipboardList,
   Award,
+  BarChart3,
 } from "lucide-react";
 
 import {
@@ -27,7 +28,6 @@ import {
   updateStudentAttendance,
   getSubjectAttendance,
   getSubjectAttendanceSummary,
-  getStudentsForAttendance,
 } from "../../services/teacherService";
 
 import "./TeacherDashboard.css";
@@ -38,6 +38,7 @@ const navigation = [
   { id: "assignments", label: "Assignments", icon: ClipboardList },
   { id: "submissions", label: "Submissions", icon: ClipboardList },
   { id: "results", label: "Student Results", icon: Award },
+  { id: "analytics", label: "Performance Analytics", icon: BarChart3 },
   { id: "attendance", label: "Attendance", icon: ClipboardList },
   { id: "profile", label: "My Profile", icon: UserRound },
 ];
@@ -87,10 +88,7 @@ function TeacherDashboard() {
 
   // Teacher subjects
   const [subjects, setSubjects] = useState([]);
-  const [attendanceStudents, setAttendanceStudents] = useState([]);
-  const [attendanceStudentsLoading, setAttendanceStudentsLoading] = useState(false);
-  const [attendanceStudentsError, setAttendanceStudentsError] = useState("");
-  const [subjectsLoading, setSubjectsLoading] = useState(false);
+  const [subjectsLoading, setSubjectsLoading] = useState(true);
   const [subjectsError, setSubjectsError] = useState("");
 
   // Assignments
@@ -133,6 +131,11 @@ const [examResultsError, setExamResultsError] = useState("");
 
 const [resultSavingId, setResultSavingId] = useState(null);
 const [resultSuccess, setResultSuccess] = useState("");
+
+// Teacher performance analytics (50% is the school's pass mark)
+const [analyticsResults, setAnalyticsResults] = useState([]);
+const [analyticsLoading, setAnalyticsLoading] = useState(false);
+const [analyticsError, setAnalyticsError] = useState("");
 
 // Attendance register
 const [attendanceSubjectId, setAttendanceSubjectId] = useState("");
@@ -244,6 +247,58 @@ const [attendanceUpdatingId, setAttendanceUpdatingId] = useState(null);
   const gradedSubmissions = submissions.filter(
     (item) => item.status === "GRADED"
   );
+
+  const analyticsSummary = useMemo(() => {
+    const assessed = analyticsResults
+      .filter((item) => item.status !== "ABSENT" && item.marks !== null && item.marks !== undefined && String(item.marks).trim() !== "")
+      .map((item) => ({ ...item, numericMarks: Number(item.marks) }))
+      .filter((item) => Number.isFinite(item.numericMarks));
+
+    const total = assessed.length;
+    const totalMarks = assessed.reduce((sum, item) => sum + item.numericMarks, 0);
+    const passed = assessed.filter((item) => item.numericMarks >= 50).length;
+    const average = total ? totalMarks / total : 0;
+
+    const groupBy = (keyFn) => {
+      const groups = new Map();
+      assessed.forEach((item) => {
+        const key = keyFn(item) || "Unknown";
+        const current = groups.get(key) || { total: 0, count: 0 };
+        current.total += item.numericMarks;
+        current.count += 1;
+        groups.set(key, current);
+      });
+      return [...groups.entries()]
+        .map(([name, value]) => ({ name, average: value.total / value.count, count: value.count }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    };
+
+    const gradeCounts = analyticsResults.reduce((counts, item) => {
+      if (item.status === "ABSENT") return counts;
+      const grade = item.grade && String(item.grade).trim()
+        ? String(item.grade).trim().toUpperCase()
+        : "Ungraded";
+      counts[grade] = (counts[grade] || 0) + 1;
+      return counts;
+    }, {});
+
+    const supportNeeded = assessed
+      .filter((item) => item.numericMarks < 50)
+      .sort((a, b) => a.numericMarks - b.numericMarks);
+
+    return {
+      total,
+      totalStudents: analyticsResults.length,
+      average,
+      passRate: total ? (passed / total) * 100 : 0,
+      passed,
+      failed: total - passed,
+      subjectAverages: groupBy((item) => item.subjectName),
+      yearAverages: groupBy((item) => item.academicYear),
+      gradeCounts: Object.entries(gradeCounts).sort((a, b) => a[0].localeCompare(b[0])),
+      supportNeeded,
+    };
+  }, [analyticsResults]);
 
   // =====================================================
   // ASSIGNMENT FORM
@@ -481,75 +536,24 @@ const [attendanceUpdatingId, setAttendanceUpdatingId] = useState(null);
       setAttendanceLoading(false);
     }
   };
-  const loadAttendanceStudents = async (
-    subjectId = attendanceSubjectId,
-    academicYear = attendanceAcademicYear
-  ) => {
-    if (!subjectId || !/^\d{4}$/.test(academicYear.trim())) {
-      setAttendanceStudents([]);
-      setAttendanceStudentId("");
-      setAttendanceStudentsError("");
-      return;
-    }
-
-    setAttendanceStudentsLoading(true);
-    setAttendanceStudentsError("");
-    setAttendanceStudentId("");
-
-    try {
-      const data = await getStudentsForAttendance(
-        subjectId,
-        academicYear.trim()
-      );
-
-      setAttendanceStudents(data);
-    } catch (err) {
-      setAttendanceStudents([]);
-      setAttendanceStudentsError(
-        err.message || "Unable to load enrolled students."
-      );
-    } finally {
-      setAttendanceStudentsLoading(false);
-    }
-  };
 
   const handleAttendanceSubjectChange = async (event) => {
     const subjectId = event.target.value;
-
     setAttendanceSubjectId(subjectId);
-    setAttendanceStudentId("");
     setAttendanceSuccess("");
     setAttendanceError("");
-
-    setAttendanceStudents([]);
-
-    await Promise.all([
-      loadAttendance(subjectId, attendanceAcademicYear),
-      loadAttendanceStudents(subjectId, attendanceAcademicYear),
-    ]);
+    await loadAttendance(subjectId, attendanceAcademicYear);
   };
 
   const handleAttendanceYearChange = async (event) => {
     const academicYear = event.target.value;
-
     setAttendanceAcademicYear(academicYear);
-    setAttendanceStudentId("");
     setAttendanceSuccess("");
-    setAttendanceError("");
-    setAttendanceStudents([]);
-
-    if (
-      attendanceSubjectId &&
-      /^\d{4}$/.test(academicYear.trim())
-    ) {
-      await Promise.all([
-        loadAttendance(attendanceSubjectId, academicYear),
-        loadAttendanceStudents(attendanceSubjectId, academicYear),
-      ]);
+    if (attendanceSubjectId && /^\d{4}$/.test(academicYear)) {
+      await loadAttendance(attendanceSubjectId, academicYear);
     } else {
       setAttendanceRecords([]);
       setAttendanceSummary([]);
-      setAttendanceStudents([]);
     }
   };
 
@@ -568,8 +572,8 @@ const [attendanceUpdatingId, setAttendanceUpdatingId] = useState(null);
       return;
     }
 
-    if (!attendanceStudentId) {
-      setAttendanceError("Please select a student.");
+    if (!attendanceStudentId || Number(attendanceStudentId) <= 0) {
+      setAttendanceError("Enter a valid student ID.");
       return;
     }
 
@@ -653,6 +657,47 @@ const loadTeacherExams = async () => {
     setExamsError(err.message || "Unable to load exams.");
   } finally {
     setExamsLoading(false);
+  }
+};
+
+const loadPerformanceAnalytics = async () => {
+  setAnalyticsLoading(true);
+  setAnalyticsError("");
+
+  try {
+    let exams = teacherExams;
+
+    if (!exams.length) {
+      exams = await getTeacherExams();
+      setTeacherExams(exams);
+    }
+
+    if (!exams.length) {
+      setAnalyticsResults([]);
+      return;
+    }
+
+    const examResultGroups = await Promise.all(
+      exams.map(async (exam) => {
+        const students = await getStudentsForExam(exam.id);
+
+        return students.map((student) => ({
+          ...student,
+          examId: exam.id,
+          subjectName: student.subjectName || exam.subjectName || "Subject",
+          academicYear: student.academicYear || exam.academicYear || "Unknown",
+          examDate: student.examDate || exam.examDate || null,
+        }));
+      })
+    );
+
+    setAnalyticsResults(examResultGroups.flat());
+  } catch (err) {
+    setAnalyticsError(
+      err.message || "Unable to load performance analytics."
+    );
+  } finally {
+    setAnalyticsLoading(false);
   }
 };
 
@@ -1277,53 +1322,23 @@ const handleSaveStudentResult = async (result) => {
             <div>
               <h3>Mark Student Attendance</h3>
               <p>
-                Select an enrolled student and record their attendance
-                for the selected subject and academic year.
+                Enter the student's ID and record their attendance for the
+                selected subject and academic year.
               </p>
             </div>
           </div>
 
           <form onSubmit={handleMarkAttendance} className="attendance-form">
-            <label htmlFor="attendance-student-id">
-              Select Student
-            </label>
-
-            <select
+            <label htmlFor="attendance-student-id">Student ID</label>
+            <input
               id="attendance-student-id"
+              type="number"
+              min="1"
               value={attendanceStudentId}
               onChange={(event) => setAttendanceStudentId(event.target.value)}
+              placeholder="Enter student ID"
               required
-              disabled={
-                !attendanceSubjectId ||
-                attendanceStudentsLoading ||
-                attendanceStudents.length === 0
-              }
-            >
-              <option value="">
-                {!attendanceSubjectId
-                  ? "Select a subject first"
-                  : attendanceStudentsLoading
-                  ? "Loading enrolled students..."
-                  : attendanceStudents.length === 0
-                  ? "No students enrolled for this year"
-                  : "Choose a student"}
-              </option>
-
-              {attendanceStudents.map((student) => (
-                <option
-                  key={student.studentId}
-                  value={student.studentId}
-                >
-                  {student.studentName} ({student.registrationNumber})
-                </option>
-              ))}
-            </select>
-
-            {attendanceStudentsError && (
-              <div className="teacher-error">
-                {attendanceStudentsError}
-              </div>
-            )}
+            />
 
             <label htmlFor="attendance-date">Attendance date</label>
             <input
@@ -1460,6 +1475,126 @@ const handleSaveStudentResult = async (result) => {
                 </table>
               </div>
             )}
+          </>
+        )}
+      </section>
+    );
+  };
+
+  // =====================================================
+  // TEACHER PERFORMANCE ANALYTICS
+  // =====================================================
+
+  const renderPerformanceAnalytics = () => {
+    const metricCardStyle = {
+      background: "#fff",
+      border: "1px solid #eadfe2",
+      borderRadius: "14px",
+      padding: "18px",
+      minWidth: 0,
+    };
+    const barTrackStyle = {
+      height: "10px",
+      background: "#f1e9eb",
+      borderRadius: "99px",
+      overflow: "hidden",
+      marginTop: "8px",
+    };
+
+    return (
+      <section className="teacher-section">
+        <div className="teacher-section-heading">
+          <div>
+            <h2>Student Performance Analytics</h2>
+            <p>Analysis of examination results across your assigned subjects. The pass mark is 50%.</p>
+          </div>
+          <button
+            type="button"
+            className="teacher-refresh-button"
+            onClick={loadPerformanceAnalytics}
+            disabled={analyticsLoading}
+          >
+            {analyticsLoading ? "Refreshing..." : "Refresh Analytics"}
+          </button>
+        </div>
+
+        {analyticsError && <div className="teacher-error">{analyticsError}</div>}
+
+        {analyticsLoading ? (
+          <div className="teacher-loading">Calculating student performance...</div>
+        ) : analyticsResults.length === 0 ? (
+          <div className="teacher-empty-state">
+            <div className="empty-icon">▥</div>
+            <h4>No examination data available</h4>
+            <p>Once examination results have been entered for your subjects, performance analytics will appear here.</p>
+            <button type="button" className="grade-button" onClick={loadPerformanceAnalytics}>Load Analytics</button>
+          </div>
+        ) : (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "14px", marginBottom: "22px" }}>
+              <div style={metricCardStyle}><small>Class average</small><h2 style={{ color: "#650d27", margin: "8px 0 0" }}>{analyticsSummary.total ? `${analyticsSummary.average.toFixed(1)}%` : "—"}</h2></div>
+              <div style={metricCardStyle}><small>Pass rate</small><h2 style={{ color: "#237a50", margin: "8px 0 0" }}>{analyticsSummary.total ? `${analyticsSummary.passRate.toFixed(1)}%` : "—"}</h2></div>
+              <div style={metricCardStyle}><small>Results assessed</small><h2 style={{ color: "#650d27", margin: "8px 0 0" }}>{analyticsSummary.total}</h2></div>
+              <div style={metricCardStyle}><small>Need support</small><h2 style={{ color: "#a34a24", margin: "8px 0 0" }}>{analyticsSummary.supportNeeded.length}</h2></div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "18px", marginBottom: "22px" }}>
+              <div style={metricCardStyle}>
+                <h3 style={{ marginTop: 0 }}>Subject averages</h3>
+                {analyticsSummary.subjectAverages.length ? analyticsSummary.subjectAverages.map((item) => (
+                  <div key={item.name} style={{ marginBottom: "15px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}><strong>{item.name}</strong><span>{item.average.toFixed(1)}%</span></div>
+                    <div style={barTrackStyle}><div style={{ width: `${Math.max(0, Math.min(100, item.average))}%`, height: "100%", background: item.average >= 50 ? "#237a50" : "#b45b3c", borderRadius: "99px" }} /></div>
+                    <small>{item.count} assessed result{item.count === 1 ? "" : "s"}</small>
+                  </div>
+                )) : <p>No marked results yet.</p>}
+              </div>
+
+              <div style={metricCardStyle}>
+                <h3 style={{ marginTop: 0 }}>Grade distribution</h3>
+                {analyticsSummary.gradeCounts.length ? analyticsSummary.gradeCounts.map(([grade, count]) => (
+                  <div key={grade} style={{ display: "flex", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid #f1e9eb" }}><span>{grade}</span><strong>{count}</strong></div>
+                )) : <p>No grades recorded yet.</p>}
+                <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "12px" }}><span>Passed (50%+)</span><strong>{analyticsSummary.passed}</strong></div>
+                <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "8px" }}><span>Below 50%</span><strong>{analyticsSummary.failed}</strong></div>
+              </div>
+
+              <div style={metricCardStyle}>
+                <h3 style={{ marginTop: 0 }}>Academic-year averages</h3>
+                {analyticsSummary.yearAverages.length ? analyticsSummary.yearAverages.map((item) => (
+                  <div key={item.name} style={{ marginBottom: "15px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}><strong>{item.name}</strong><span>{item.average.toFixed(1)}%</span></div>
+                    <div style={barTrackStyle}><div style={{ width: `${Math.max(0, Math.min(100, item.average))}%`, height: "100%", background: "#790d29", borderRadius: "99px" }} /></div>
+                  </div>
+                )) : <p>No academic-year data yet.</p>}
+              </div>
+            </div>
+
+            <div style={metricCardStyle}>
+              <h3 style={{ marginTop: 0 }}>Students needing additional support</h3>
+              <p style={{ color: "#665b5e" }}>Students with a recorded mark below 50%. Use this list to identify learners who may benefit from extra guidance.</p>
+              {analyticsSummary.supportNeeded.length === 0 ? (
+                <p>No students are currently below the pass mark.</p>
+              ) : (
+                <div className="results-table-wrapper">
+                  <table className="teacher-results-table">
+                    <thead><tr><th>Student</th><th>Registration No.</th><th>Subject</th><th>Year</th><th>Marks</th></tr></thead>
+                    <tbody>
+                      {analyticsSummary.supportNeeded.slice(0, 20).map((item, index) => (
+                        <tr key={`${item.examId}-${item.studentId}-${index}`}>
+                          <td><strong>{item.studentName || "Student"}</strong></td>
+                          <td>{item.registrationNumber || "—"}</td>
+                          <td>{item.subjectName}</td>
+                          <td>{item.academicYear}</td>
+                          <td>{item.numericMarks.toFixed(1)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {analyticsSummary.supportNeeded.length > 20 && <small>Showing the first 20 of {analyticsSummary.supportNeeded.length} results.</small>}
+            </div>
           </>
         )}
       </section>
@@ -1738,6 +1873,9 @@ const renderResults = () => (
       case "submissions":
         return renderSubmissions();
 
+      case "analytics":
+        return renderPerformanceAnalytics();
+
       case "attendance":
         return renderAttendance();
 
@@ -1816,6 +1954,9 @@ const renderResults = () => (
                 setActivePage(item.id);
                 if (item.id === "attendance" && allSubjects.length === 0) {
                   loadAllSubjects();
+                }
+                if (item.id === "analytics") {
+                  loadPerformanceAnalytics();
                 }
               }}
             >
