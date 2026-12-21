@@ -13,6 +13,7 @@ import {
     ClipboardList,
     TrendingUp,
 } from "lucide-react";
+import StudentPerfomanceAnalytics from "./StudentPerfomanceAnalytics"
 
 import { getMyStudentResults } from "../../services/studentService";
 
@@ -308,6 +309,7 @@ export default function StudentResults() {
                 </section>
 
                 {/* Results table */}
+                <StudentPerfomanceAnalytics results={filteredResults} selectedYear={selectedYear} />
                 <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
 
                     <div className="flex flex-col justify-between gap-4 border-b border-gray-100 p-6 sm:flex-row sm:items-center">
