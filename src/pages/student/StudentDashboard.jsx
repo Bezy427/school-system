@@ -18,6 +18,7 @@ import {
     Clock,
     ArrowUpRight,
     Settings,
+    ClipboardCheck,
 } from "lucide-react";
 
 import {
@@ -34,6 +35,7 @@ const navigation = [
     { name: "My Profile", icon: UserRound, path: "/students/profile" },
     { name: "My Subjects", icon: BookOpen, path: "/students/subjects" },
     { name: "Assignments", icon: ClipboardList, path: "/students/assignments" },
+    { name: "Attendance", icon: ClipboardCheck, path: "/students/attendance" },
     { name: "Examination Results", icon: Award, path: "/students/results" },
     { name: "Timetable", icon: CalendarDays, path: "/students/timetable" },
     { name: "School Fees", icon: Wallet, path: "/students/fees" },

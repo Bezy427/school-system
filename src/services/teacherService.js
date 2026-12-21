@@ -394,23 +394,23 @@ export async function getStudentsForAttendance(subjectId, academicYear) {
 
     return Array.isArray(data) ? data : [];
 }
-export async function getStudentsForAttendance(subjectId, academicYear) {
-  const params = new URLSearchParams({
-    academicYear: String(academicYear),
-  });
+// export async function getStudentsForAttendance(subjectId, academicYear) {
+//   const params = new URLSearchParams({
+//     academicYear: String(academicYear),
+//   });
 
-  const response = await fetch(
-    `${API_URL}/attendance/teacher/subject/${subjectId}/students?${params}`,
-    {
-      method: "GET",
-      headers: getHeaders(),
-    }
-  );
+//   const response = await fetch(
+//     `${API_URL}/attendance/teacher/subject/${subjectId}/students?${params}`,
+//     {
+//       method: "GET",
+//       headers: getHeaders(),
+//     }
+//   );
 
-  const data = await handleResponse(
-    response,
-    "Failed to load enrolled students."
-  );
+//   const data = await handleResponse(
+//     response,
+//     "Failed to load enrolled students."
+//   );
 
-  return Array.isArray(data) ? data : [];
-}
+//   return Array.isArray(data) ? data : [];
+// }

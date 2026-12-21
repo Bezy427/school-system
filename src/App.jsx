@@ -17,6 +17,7 @@ import Assignments from "./pages/student/Assignments";
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
 
 import ProtectedRoute from "./components/ProtectedRoute";
+import StudentAttendance from "./pages/student/StudentAttendance";
 
 export default function App() {
   return (
@@ -86,6 +87,15 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["STUDENT"]}>
             <Assignments />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route 
+        path="/students/attendance"
+        element={
+          <ProtectedRoute>
+            <StudentAttendance />
           </ProtectedRoute>
         }
       />
