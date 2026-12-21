@@ -4,6 +4,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Home from "./pages/public/Home";
 import Login from "./pages/public/Login";
 import Register from "./pages/Register";
+
 import AdminStudents from "./pages/admin/AdminStudents";
 import AdminEnrollments from "./pages/admin/AdminEnrollments";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -13,15 +14,17 @@ import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentProfile from "./pages/student/StudentProfile";
 import StudentSubjects from "./pages/student/StudentSubjects";
 import Assignments from "./pages/student/Assignments";
+import StudentAttendance from "./pages/student/StudentAttendance";
+import StudentResults from "./pages/student/StudentResults";
 
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
 
 import ProtectedRoute from "./components/ProtectedRoute";
-import StudentAttendance from "./pages/student/StudentAttendance";
 
 export default function App() {
   return (
     <Routes>
+      {/* Public routes */}
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
@@ -45,7 +48,7 @@ export default function App() {
         }
       />
 
-      <Route 
+      <Route
         path="/admin/enrollments"
         element={
           <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
@@ -91,11 +94,20 @@ export default function App() {
         }
       />
 
-      <Route 
+      <Route
         path="/students/attendance"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={["STUDENT"]}>
             <StudentAttendance />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/students/results"
+        element={
+          <ProtectedRoute allowedRoles={["STUDENT"]}>
+            <StudentResults />
           </ProtectedRoute>
         }
       />
@@ -110,6 +122,7 @@ export default function App() {
         }
       />
 
+      {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
