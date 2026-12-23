@@ -10,6 +10,8 @@ import AdminEnrollments from "./pages/admin/AdminEnrollments";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import FinanceDashboard from "./pages/admin/FinanceDashboard";
 import FeeStructures from "./pages/admin/FeeStructures";
+import Invoices from "./pages/admin/Invoices";
+import StudentInvoices from "./pages/student/StudentInvoices";
 
 import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentProfile from "./pages/student/StudentProfile";
@@ -76,6 +78,15 @@ export default function App() {
         }
       />
 
+      <Route
+        path="/admin/invoices"
+        element={
+          <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+            <Invoices />
+          </ProtectedRoute>
+        }
+      />
+
       {/* Student routes */}
       <Route
         path="/students"
@@ -127,6 +138,15 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["STUDENT"]}>
             <StudentResults />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route 
+        path="/students/fees"
+        element={
+          <ProtectedRoute allowedRoles={["STUDENT"]}>
+            <StudentInvoices />
           </ProtectedRoute>
         }
       />

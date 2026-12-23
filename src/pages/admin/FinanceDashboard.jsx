@@ -156,6 +156,13 @@ export default function FinanceDashboard() {
                             Manage Fee Structures
                         </NavLink>
 
+                        <NavLink
+                            to="/admin/invoices"
+                            className="inline-flex items-center justify-center rounded-xl border border-[#650d27] bg-white px-5 py-3 text-sm font-bold text-[#650d27] hover:bg-[#f7e9ed]"
+                        >
+                            Manage Invoices
+                        </NavLink>
+
                         <button
                             onClick={loadFinanceData}
                             disabled={loading}

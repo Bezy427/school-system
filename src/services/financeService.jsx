@@ -73,3 +73,14 @@ export const getReceiptByPayment = (paymentId) =>
 
 export const getStudentReceipts = (studentId) =>
     api.get(`/receipts/student/${studentId}`);
+
+// STUDENT FINANCE
+export const getMyInvoices = () =>
+    api.get("/invoices/my-invoices");
+
+export const getMyPayments = () =>
+    api.get("/payments/my-payments");
+
+export const getMyReceipts = () =>
+    api.get("/receipts/my-receipts");
+
