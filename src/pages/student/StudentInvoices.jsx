@@ -6,13 +6,15 @@ import {
     FileText,
     CheckCircle,
     AlertCircle,
-    Clock,
     Eye,
     Printer,
     RefreshCw,
     X,
     Receipt,
     CreditCard,
+    ArrowLeft,
+    CalendarDays,
+    Download,
 } from "lucide-react";
 
 import {
@@ -21,7 +23,11 @@ import {
     getMyReceipts,
 } from "../../services/financeService";
 
-function extractList(response) {
+// --------------------------------------------------
+// HELPERS
+// --------------------------------------------------
+
+const extractList = (response) => {
     const data = response?.data ?? response;
 
     if (Array.isArray(data)) return data;
@@ -30,37 +36,35 @@ function extractList(response) {
     if (Array.isArray(data?.items)) return data.items;
 
     return [];
-}
+};
 
-function formatMoney(amount, currency = "USD") {
-    return `${currency} ${Number(amount || 0).toFixed(2)}`;
-}
+const formatMoney = (amount, currency = "USD") => {
+    const value = Number(amount ?? 0);
 
-function formatDate(dateValue) {
-    if (!dateValue) return "Not available";
+    return `${currency} ${value.toFixed(2)}`;
+};
 
-    const date = new Date(`${dateValue}T00:00:00`);
+const formatDate = (date) => {
+    if (!date) return "-";
 
-    if (Number.isNaN(date.getTime())) return "Not available";
+    const parsedDate = new Date(`${String(date).slice(0, 10)}T00:00:00`);
 
-    return date.toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-    });
-}
+    if (Number.isNaN(parsedDate.getTime())) return date;
 
-function formatDateTime(dateValue) {
-    if (!dateValue) return "Not available";
+    return parsedDate.toLocaleDateString();
+};
 
-    const date = new Date(dateValue);
+const formatDateTime = (date) => {
+    if (!date) return "-";
 
-    if (Number.isNaN(date.getTime())) return "Not available";
+    const parsedDate = new Date(date);
 
-    return date.toLocaleString("en-GB");
-}
+    if (Number.isNaN(parsedDate.getTime())) return date;
 
-function getStatusStyle(status) {
+    return parsedDate.toLocaleString();
+};
+
+const getStatusStyle = (status) => {
     switch (status) {
         case "PAID":
             return "bg-green-100 text-green-700";
@@ -71,41 +75,62 @@ function getStatusStyle(status) {
         case "OVERDUE":
             return "bg-red-100 text-red-700";
 
-        default:
+        case "UNPAID":
             return "bg-amber-100 text-amber-700";
-    }
-}
 
-function escapeHtml(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (character) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#039;",
-    })[character]);
-}
+        default:
+            return "bg-gray-100 text-gray-600";
+    }
+};
+
+const escapeHtml = (value) => {
+    return String(value ?? "").replace(/[&<>"']/g, (character) => {
+        const entities = {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;",
+        };
+
+        return entities[character];
+    });
+};
+
+// --------------------------------------------------
+// MAIN COMPONENT
+// --------------------------------------------------
 
 export default function StudentInvoices() {
+    const navigate = useNavigate();
+
+    // Data
     const [invoices, setInvoices] = useState([]);
     const [payments, setPayments] = useState([]);
     const [receipts, setReceipts] = useState([]);
-    const [selectedReceipt, setSelectedReceipt] = useState(null);
-    const [receiptsLoading, setReceiptsLoading] = useState(false);
-    const [receiptsError, setReceiptsError] = useState("");
 
-    const navigate = useNavigate();
+    // Loading and errors
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState("");
 
-    const [selectedInvoice, setSelectedInvoice] = useState(null);
     const [paymentsLoading, setPaymentsLoading] = useState(false);
     const [paymentsError, setPaymentsError] = useState("");
 
-    const loadInvoices = async (isRefresh = false) => {
+    const [receiptsLoading, setReceiptsLoading] = useState(false);
+    const [receiptsError, setReceiptsError] = useState("");
+
+    // Selected records
+    const [selectedInvoice, setSelectedInvoice] = useState(null);
+    const [selectedReceipt, setSelectedReceipt] = useState(null);
+
+    // --------------------------------------------------
+    // LOAD STUDENT INVOICES
+    // --------------------------------------------------
+
+    const loadInvoices = async (showRefresh = false) => {
         try {
-            if (isRefresh) {
+            if (showRefresh) {
                 setRefreshing(true);
             } else {
                 setLoading(true);
@@ -114,12 +139,14 @@ export default function StudentInvoices() {
             setError("");
 
             const response = await getMyInvoices();
+
             setInvoices(extractList(response));
         } catch (err) {
+            console.error("Error loading student invoices:", err);
+
             setError(
                 err.response?.data?.message ||
-                err.message ||
-                "Failed to load your invoices."
+                "Unable to load your invoices. Please try again."
             );
         } finally {
             setLoading(false);
@@ -131,30 +158,9 @@ export default function StudentInvoices() {
         loadInvoices();
     }, []);
 
-    const summary = useMemo(() => {
-        const result = {
-            USD: { total: 0, paid: 0, balance: 0 },
-            ZIG: { total: 0, paid: 0, balance: 0 },
-        };
-
-        invoices.forEach((invoice) => {
-            const currency = invoice.currency || "USD";
-
-            if (!result[currency]) {
-                result[currency] = {
-                    total: 0,
-                    paid: 0,
-                    balance: 0,
-                };
-            }
-
-            result[currency].total += Number(invoice.totalAmount || 0);
-            result[currency].paid += Number(invoice.amountPaid || 0);
-            result[currency].balance += Number(invoice.balance || 0);
-        });
-
-        return result;
-    }, [invoices]);
+    // --------------------------------------------------
+    // LOAD PAYMENTS AND RECEIPTS FOR AN INVOICE
+    // --------------------------------------------------
 
     const handleViewInvoice = async (invoice) => {
         setSelectedInvoice(invoice);
@@ -169,226 +175,324 @@ export default function StudentInvoices() {
         setPaymentsLoading(true);
         setReceiptsLoading(true);
 
+        // Load payments
         try {
-            const response = await getMyPayments();
-            const allPayments = extractList(response);
+            const paymentResponse = await getMyPayments();
 
-            const invoicePayments = allPayments.filter(
-                (payment) => Number(payment.invoiceId) === Number(invoice.id)
+            const allPayments = extractList(paymentResponse);
+
+            setPayments(
+                allPayments.filter(
+                    (payment) =>
+                        Number(payment.invoiceId) === Number(invoice.id)
+                )
             );
-
-            setPayments(invoicePayments);
         } catch (err) {
+            console.error("Error loading payments:", err);
+
             setPaymentsError(
                 err.response?.data?.message ||
-                err.message ||
                 "Unable to load payment history."
             );
         } finally {
             setPaymentsLoading(false);
         }
 
+        // Load receipts
         try {
-            const response = await getMyReceipts();
-            const allReceipts = extractList(response);
+            const receiptResponse = await getMyReceipts();
 
-            const invoiceReceipts = allReceipts.filter(
-                (receipt) => Number(receipt.invoiceId) === Number(invoice.id)
+            const allReceipts = extractList(receiptResponse);
+
+            setReceipts(
+                allReceipts.filter(
+                    (receipt) =>
+                        Number(receipt.invoiceId) === Number(invoice.id)
+                )
             );
-
-            setReceipts(invoiceReceipts);
         } catch (err) {
+            console.error("Error loading receipts:", err);
+
             setReceiptsError(
                 err.response?.data?.message ||
-                err.message ||
-                "Unable to load receipts."
+                "Unable to load payment receipts."
             );
         } finally {
             setReceiptsLoading(false);
         }
     };
 
-    const handlePrintInvoice = () => {
-        if (!selectedInvoice) return;
+    // --------------------------------------------------
+    // FINANCIAL SUMMARY
+    // --------------------------------------------------
 
-        const invoice = selectedInvoice;
+    const financialSummary = useMemo(() => {
+        const summary = {};
 
-        const items = (invoice.invoiceItems || []).map((item) => `
-            <tr>
-                <td>${escapeHtml(item.name)}</td>
-                <td>${escapeHtml(item.description || "-")}</td>
-                <td class="amount">${formatMoney(item.amount, invoice.currency)}</td>
-            </tr>
-        `).join("");
+        invoices.forEach((invoice) => {
+            const currency = invoice.currency || "USD";
 
-        const paymentRows = payments.map((payment) => `
-            <tr>
-                <td>${escapeHtml(payment.paymentReference)}</td>
-                <td>${escapeHtml(payment.receiptNumber || "-")}</td>
-                <td>${formatDate(payment.paymentDate)}</td>
-                <td>${escapeHtml(payment.paymentMethod)}</td>
-                <td class="amount">${formatMoney(payment.amount, invoice.currency)}</td>
-            </tr>
-        `).join("");
+            if (!summary[currency]) {
+                summary[currency] = {
+                    total: 0,
+                    paid: 0,
+                    balance: 0,
+                };
+            }
 
-        const printWindow = window.open("", "_blank");
+            summary[currency].total += Number(invoice.totalAmount || 0);
+            summary[currency].paid += Number(invoice.amountPaid || 0);
+            summary[currency].balance += Number(invoice.balance || 0);
+        });
+
+        return summary;
+    }, [invoices]);
+
+    const outstandingInvoices = invoices.filter(
+        (invoice) =>
+            invoice.status === "UNPAID" ||
+            invoice.status === "PARTIALLY_PAID" ||
+            invoice.status === "OVERDUE"
+    );
+
+    const paidInvoices = invoices.filter(
+        (invoice) => invoice.status === "PAID"
+    );
+
+    // --------------------------------------------------
+    // PRINT INVOICE
+    // --------------------------------------------------
+
+    const handlePrintInvoice = (invoice) => {
+        const invoicePayments = payments;
+
+        const printWindow = window.open("", "_blank", "width=900,height=700");
 
         if (!printWindow) {
             alert("Please allow pop-ups to print your invoice.");
             return;
         }
 
+        const itemRows = (invoice.invoiceItems || [])
+            .map(
+                (item) => `
+                    <tr>
+                        <td>${escapeHtml(item.name)}</td>
+                        <td>${escapeHtml(item.description || "-")}</td>
+                        <td class="right">
+                            ${escapeHtml(
+                                formatMoney(item.amount, invoice.currency)
+                            )}
+                        </td>
+                    </tr>
+                `
+            )
+            .join("");
+
+        const paymentRows = invoicePayments
+            .map(
+                (payment) => `
+                    <tr>
+                        <td>${escapeHtml(payment.paymentReference)}</td>
+                        <td>${escapeHtml(formatDate(payment.paymentDate))}</td>
+                        <td>${escapeHtml(payment.paymentMethod)}</td>
+                        <td class="right">
+                            ${escapeHtml(
+                                formatMoney(payment.amount, invoice.currency)
+                            )}
+                        </td>
+                    </tr>
+                `
+            )
+            .join("");
+
         printWindow.document.write(`
             <!DOCTYPE html>
             <html>
             <head>
                 <title>Invoice ${escapeHtml(invoice.invoiceNumber)}</title>
+
                 <style>
                     body {
                         font-family: Arial, sans-serif;
-                        color: #333;
                         padding: 35px;
+                        color: #333;
                     }
+
                     .header {
                         text-align: center;
                         border-bottom: 3px solid #650d27;
                         padding-bottom: 20px;
+                        margin-bottom: 25px;
                     }
-                    h1 { color: #650d27; margin-bottom: 5px; }
-                    h2 { color: #650d27; margin-top: 30px; }
-                    .details {
-                        display: grid;
-                        grid-template-columns: 1fr 1fr;
-                        gap: 15px;
-                        margin: 25px 0;
+
+                    .header h1 {
+                        color: #650d27;
+                        margin-bottom: 5px;
                     }
-                    .detail { margin-bottom: 10px; }
-                    .label { color: #777; font-size: 12px; }
-                    .value { font-weight: bold; margin-top: 5px; }
+
+                    .section {
+                        margin-top: 25px;
+                    }
+
                     table {
                         width: 100%;
                         border-collapse: collapse;
-                        margin-top: 15px;
+                        margin-top: 12px;
                     }
+
                     th, td {
-                        padding: 11px;
                         border: 1px solid #ddd;
+                        padding: 10px;
                         text-align: left;
-                        font-size: 12px;
                     }
-                    th { background: #650d27; color: white; }
-                    .amount { text-align: right; }
-                    .totals {
-                        width: 320px;
-                        margin: 25px 0 0 auto;
+
+                    th {
+                        background: #650d27;
+                        color: white;
                     }
-                    .total-row {
+
+                    .right {
+                        text-align: right;
+                    }
+
+                    .summary {
+                        margin-top: 25px;
+                        margin-left: auto;
+                        width: 300px;
+                    }
+
+                    .summary p {
                         display: flex;
                         justify-content: space-between;
-                        padding: 8px;
-                        border-bottom: 1px solid #ddd;
                     }
+
                     .balance {
-                        background: #f8edf1;
                         color: #650d27;
                         font-weight: bold;
+                        font-size: 18px;
+                        border-top: 2px solid #d5ad55;
+                        padding-top: 12px;
                     }
+
                     .footer {
-                        margin-top: 50px;
+                        margin-top: 45px;
                         text-align: center;
                         color: #777;
-                        font-size: 11px;
+                        font-size: 12px;
                     }
+
                     @media print {
-                        body { padding: 10px; }
+                        body {
+                            padding: 10px;
+                        }
                     }
                 </style>
             </head>
+
             <body>
+
                 <div class="header">
-                    <h1>DOMBOTOMBO GOVERNMENT PRIMARY SCHOOL</h1>
+                    <h1>Dombotombo Government Primary School</h1>
                     <p>STUDENT FEE INVOICE</p>
+                    <h3>${escapeHtml(invoice.invoiceNumber)}</h3>
                 </div>
 
-                <div class="details">
-                    <div>
-                        <div class="detail">
-                            <div class="label">Invoice Number</div>
-                            <div class="value">${escapeHtml(invoice.invoiceNumber)}</div>
-                        </div>
-                        <div class="detail">
-                            <div class="label">Student Name</div>
-                            <div class="value">${escapeHtml(invoice.studentName)}</div>
-                        </div>
-                        <div class="detail">
-                            <div class="label">Registration Number</div>
-                            <div class="value">${escapeHtml(invoice.registrationNumber)}</div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="detail">
-                            <div class="label">Grade</div>
-                            <div class="value">${escapeHtml(invoice.grade)}</div>
-                        </div>
-                        <div class="detail">
-                            <div class="label">Academic Year / Term</div>
-                            <div class="value">${escapeHtml(invoice.academicYear)} / ${escapeHtml(invoice.term)}</div>
-                        </div>
-                        <div class="detail">
-                            <div class="label">Due Date</div>
-                            <div class="value">${formatDate(invoice.dueDate)}</div>
-                        </div>
-                        <div class="detail">
-                            <div class="label">Status</div>
-                            <div class="value">${escapeHtml(invoice.status)}</div>
-                        </div>
-                    </div>
+                <div class="section">
+                    <h3>Student Information</h3>
+
+                    <p><strong>Student:</strong>
+                        ${escapeHtml(invoice.studentName)}
+                    </p>
+
+                    <p><strong>Registration Number:</strong>
+                        ${escapeHtml(invoice.registrationNumber)}
+                    </p>
+
+                    <p><strong>Grade:</strong>
+                        ${escapeHtml(invoice.grade)}
+                    </p>
+
+                    <p><strong>Academic Year:</strong>
+                        ${escapeHtml(invoice.academicYear)}
+                    </p>
+
+                    <p><strong>Term:</strong>
+                        ${escapeHtml(invoice.term)}
+                    </p>
                 </div>
 
-                <h2>Fee Breakdown</h2>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Fee Description</th>
-                            <th>Details</th>
-                            <th class="amount">Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>${items || "<tr><td colspan='3'>No invoice items available.</td></tr>"}</tbody>
-                </table>
+                <div class="section">
+                    <h3>Fee Breakdown</h3>
 
-                <div class="totals">
-                    <div class="total-row">
-                        <span>Total Amount</span>
-                        <strong>${formatMoney(invoice.totalAmount, invoice.currency)}</strong>
-                    </div>
-                    <div class="total-row">
-                        <span>Amount Paid</span>
-                        <strong>${formatMoney(invoice.amountPaid, invoice.currency)}</strong>
-                    </div>
-                    <div class="total-row balance">
-                        <span>Outstanding Balance</span>
-                        <strong>${formatMoney(invoice.balance, invoice.currency)}</strong>
-                    </div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Fee Item</th>
+                                <th>Description</th>
+                                <th class="right">Amount</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            ${itemRows || `
+                                <tr>
+                                    <td colspan="3">No fee items available.</td>
+                                </tr>
+                            `}
+                        </tbody>
+                    </table>
                 </div>
 
-                <h2>Payment History</h2>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Payment Reference</th>
-                            <th>Receipt Number</th>
-                            <th>Date</th>
-                            <th>Method</th>
-                            <th class="amount">Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>${paymentRows || "<tr><td colspan='5'>No payments recorded.</td></tr>"}</tbody>
-                </table>
+                <div class="summary">
+                    <p>
+                        <span>Total:</span>
+                        <strong>${escapeHtml(
+                            formatMoney(invoice.totalAmount, invoice.currency)
+                        )}</strong>
+                    </p>
+
+                    <p>
+                        <span>Amount Paid:</span>
+                        <strong>${escapeHtml(
+                            formatMoney(invoice.amountPaid, invoice.currency)
+                        )}</strong>
+                    </p>
+
+                    <p class="balance">
+                        <span>Balance:</span>
+                        <strong>${escapeHtml(
+                            formatMoney(invoice.balance, invoice.currency)
+                        )}</strong>
+                    </p>
+                </div>
+
+                <div class="section">
+                    <h3>Payment History</h3>
+
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Reference</th>
+                                <th>Date</th>
+                                <th>Method</th>
+                                <th class="right">Amount</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            ${paymentRows || `
+                                <tr>
+                                    <td colspan="4">No payments recorded.</td>
+                                </tr>
+                            `}
+                        </tbody>
+                    </table>
+                </div>
 
                 <div class="footer">
-                    <p>Thank you for being part of Dombotombo Government Primary School.</p>
-                    <p>This is a computer-generated invoice.</p>
+                    <p>Thank you for making your school fee payments.</p>
+                    <p>Dombotombo Government Primary School</p>
                 </div>
 
                 <script>
@@ -396,6 +500,7 @@ export default function StudentInvoices() {
                         window.print();
                     };
                 </script>
+
             </body>
             </html>
         `);
@@ -403,337 +508,693 @@ export default function StudentInvoices() {
         printWindow.document.close();
     };
 
-    const statistics = [
-        {
-            title: "Total Invoices",
-            value: invoices.length,
-            icon: FileText,
-            color: "bg-blue-50 text-blue-700",
-        },
-        {
-            title: "Paid Invoices",
-            value: invoices.filter((invoice) => invoice.status === "PAID").length,
-            icon: CheckCircle,
-            color: "bg-green-50 text-green-700",
-        },
-        {
-            title: "Outstanding Invoices",
-            value: invoices.filter(
-                (invoice) =>
-                    ["UNPAID", "PARTIALLY_PAID", "OVERDUE"].includes(invoice.status)
-            ).length,
-            icon: AlertCircle,
-            color: "bg-amber-50 text-amber-700",
-        },
-    ];
+    // --------------------------------------------------
+    // PRINT RECEIPT
+    // --------------------------------------------------
+
+    const handlePrintReceipt = (receipt) => {
+        const printWindow = window.open("", "_blank", "width=900,height=700");
+
+        if (!printWindow) {
+            alert("Please allow pop-ups to print your receipt.");
+            return;
+        }
+
+        printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Receipt ${escapeHtml(receipt.receiptNumber)}</title>
+
+                <style>
+                    body {
+                        font-family: Arial, sans-serif;
+                        padding: 35px;
+                        color: #333;
+                    }
+
+                    .header {
+                        text-align: center;
+                        border-bottom: 3px solid #650d27;
+                        padding-bottom: 20px;
+                    }
+
+                    .header h1 {
+                        color: #650d27;
+                    }
+
+                    .details {
+                        margin-top: 25px;
+                    }
+
+                    .details p {
+                        padding: 7px 0;
+                        border-bottom: 1px solid #eee;
+                    }
+
+                    .amount {
+                        background: #f8f4f5;
+                        border: 2px solid #d5ad55;
+                        padding: 20px;
+                        margin-top: 25px;
+                        text-align: center;
+                    }
+
+                    .amount h2 {
+                        color: #650d27;
+                        font-size: 28px;
+                    }
+
+                    .footer {
+                        margin-top: 45px;
+                        text-align: center;
+                        color: #777;
+                    }
+                </style>
+            </head>
+
+            <body>
+
+                <div class="header">
+                    <h1>Dombotombo Government Primary School</h1>
+                    <h2>OFFICIAL PAYMENT RECEIPT</h2>
+                    <h3>${escapeHtml(receipt.receiptNumber)}</h3>
+                </div>
+
+                <div class="details">
+                    <p><strong>Payment Reference:</strong>
+                        ${escapeHtml(receipt.paymentReference)}
+                    </p>
+
+                    <p><strong>Invoice Number:</strong>
+                        ${escapeHtml(receipt.invoiceNumber)}
+                    </p>
+
+                    <p><strong>Student:</strong>
+                        ${escapeHtml(receipt.studentName)}
+                    </p>
+
+                    <p><strong>Registration Number:</strong>
+                        ${escapeHtml(receipt.registrationNumber)}
+                    </p>
+
+                    <p><strong>Grade:</strong>
+                        ${escapeHtml(receipt.grade)}
+                    </p>
+
+                    <p><strong>Academic Year:</strong>
+                        ${escapeHtml(receipt.academicYear)}
+                    </p>
+
+                    <p><strong>Term:</strong>
+                        ${escapeHtml(receipt.term)}
+                    </p>
+
+                    <p><strong>Payment Method:</strong>
+                        ${escapeHtml(receipt.paymentMethod)}
+                    </p>
+
+                    <p><strong>Payment Date:</strong>
+                        ${escapeHtml(formatDate(receipt.paymentDate))}
+                    </p>
+
+                    <p><strong>Issued At:</strong>
+                        ${escapeHtml(formatDateTime(receipt.issuedAt))}
+                    </p>
+
+                    <p><strong>Received By:</strong>
+                        ${escapeHtml(receipt.receivedBy)}
+                    </p>
+
+                    <p><strong>Description:</strong>
+                        ${escapeHtml(receipt.description || "-")}
+                    </p>
+                </div>
+
+                <div class="amount">
+                    <p>AMOUNT RECEIVED</p>
+
+                    <h2>
+                        ${escapeHtml(
+                            formatMoney(receipt.amount, receipt.currency)
+                        )}
+                    </h2>
+                </div>
+
+                <div class="details">
+                    <p><strong>Previous Balance:</strong>
+                        ${escapeHtml(
+                            formatMoney(
+                                receipt.previousBalance,
+                                receipt.currency
+                            )
+                        )}
+                    </p>
+
+                    <p><strong>Remaining Balance:</strong>
+                        ${escapeHtml(
+                            formatMoney(
+                                receipt.remainingBalance,
+                                receipt.currency
+                            )
+                        )}
+                    </p>
+                </div>
+
+                <div class="footer">
+                    <p>Thank you for your payment.</p>
+                    <p>Dombotombo Government Primary School</p>
+                </div>
+
+                <script>
+                    window.onload = function() {
+                        window.print();
+                    };
+                </script>
+
+            </body>
+            </html>
+        `);
+
+        printWindow.document.close();
+    };
+
+    // --------------------------------------------------
+    // LOADING SCREEN
+    // --------------------------------------------------
+
+    if (loading) {
+        return (
+            <div className="flex min-h-[60vh] items-center justify-center">
+                <div className="text-center">
+                    <RefreshCw
+                        size={35}
+                        className="mx-auto animate-spin text-[#650d27]"
+                    />
+
+                    <p className="mt-4 text-sm text-gray-500">
+                        Loading your school fees...
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
+    // --------------------------------------------------
+    // PAGE
+    // --------------------------------------------------
 
     return (
-        <div className="min-h-screen bg-gray-50 px-5 py-8 sm:px-8">
-            <div className="mx-auto max-w-7xl">
+        <div className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
 
-                <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <p className="text-xs font-bold uppercase tracking-widest text-[#790d29]">
-                            Student Finance
-                        </p>
+            {/* PAGE HEADER */}
 
-                        <h1 className="mt-2 text-3xl font-extrabold text-gray-800">
-                            My School Fees
-                        </h1>
+            <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 
-                        <p className="mt-2 text-sm text-gray-500">
-                            View your invoices, payment records and outstanding balances.
-                        </p>
-                    </div>
+                <div>
+                    <button
+                        type="button"
+                        onClick={() => navigate("/students")}
+                        className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-[#650d27]"
+                    >
+                        <ArrowLeft size={17} />
+                        Back to Dashboard
+                    </button>
 
-                    <div className="flex flex-wrap items-center gap-3">
-                        <button
-                            type="button"
-                            onClick={() => navigate("/students")}
-                            className="rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-100"
-                        >
-                            ← Back to Dashboard
-                        </button>
+                    <h1 className="text-2xl font-bold text-[#650d27] sm:text-3xl">
+                        School Fees & Invoices
+                    </h1>
 
-                        <button
-                            type="button"
-                            onClick={() => loadInvoices(true)}
-                            disabled={refreshing}
-                            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                        >
-                            <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} />
-                            Refresh
-                        </button>
+                    <p className="mt-2 text-sm text-gray-500">
+                        View your school fee invoices, payment history and receipts.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => loadInvoices(true)}
+                    disabled={refreshing}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#650d27] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#790d29] disabled:opacity-60"
+                >
+                    <RefreshCw
+                        size={17}
+                        className={refreshing ? "animate-spin" : ""}
+                    />
+                    {refreshing ? "Refreshing..." : "Refresh"}
+                </button>
+            </div>
+
+            {/* ERROR */}
+
+            {error && (
+                <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                    <AlertCircle size={20} className="shrink-0" />
+                    {error}
+                </div>
+            )}
+
+            {/* SUMMARY CARDS */}
+
+            <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+                <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <p className="text-sm text-gray-500">
+                                Total Invoices
+                            </p>
+
+                            <h2 className="mt-2 text-3xl font-bold text-gray-800">
+                                {invoices.length}
+                            </h2>
+                        </div>
+
+                        <div className="rounded-xl bg-purple-50 p-3 text-purple-700">
+                            <FileText size={23} />
+                        </div>
                     </div>
                 </div>
 
-                {error && (
-                    <div className="mb-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">
-                        {error}
+                <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <p className="text-sm text-gray-500">
+                                Outstanding Invoices
+                            </p>
+
+                            <h2 className="mt-2 text-3xl font-bold text-amber-600">
+                                {outstandingInvoices.length}
+                            </h2>
+                        </div>
+
+                        <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
+                            <AlertCircle size={23} />
+                        </div>
+                    </div>
+                </div>
+
+                <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <p className="text-sm text-gray-500">
+                                Fully Paid Invoices
+                            </p>
+
+                            <h2 className="mt-2 text-3xl font-bold text-green-600">
+                                {paidInvoices.length}
+                            </h2>
+                        </div>
+
+                        <div className="rounded-xl bg-green-50 p-3 text-green-600">
+                            <CheckCircle size={23} />
+                        </div>
+                    </div>
+                </div>
+
+                <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <p className="text-sm text-gray-500">
+                                Total Receipts
+                            </p>
+
+                            <h2 className="mt-2 text-3xl font-bold text-[#650d27]">
+                                {receipts.length}
+                            </h2>
+                        </div>
+
+                        <div className="rounded-xl bg-rose-50 p-3 text-[#650d27]">
+                            <Receipt size={23} />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* FINANCIAL SUMMARY BY CURRENCY */}
+
+            <div className="mb-8 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+
+                <h2 className="mb-5 text-lg font-bold text-gray-800">
+                    Financial Summary
+                </h2>
+
+                {Object.keys(financialSummary).length === 0 ? (
+                    <p className="text-sm text-gray-500">
+                        No financial records available.
+                    </p>
+                ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {Object.entries(financialSummary).map(
+                            ([currency, summary]) => (
+                                <div
+                                    key={currency}
+                                    className="rounded-xl border border-gray-100 bg-gray-50 p-4"
+                                >
+                                    <h3 className="mb-4 font-bold text-[#650d27]">
+                                        {currency} Summary
+                                    </h3>
+
+                                    <div className="space-y-3 text-sm">
+                                        <div className="flex justify-between gap-3">
+                                            <span className="text-gray-500">
+                                                Total Invoiced
+                                            </span>
+
+                                            <strong>
+                                                {formatMoney(
+                                                    summary.total,
+                                                    currency
+                                                )}
+                                            </strong>
+                                        </div>
+
+                                        <div className="flex justify-between gap-3">
+                                            <span className="text-gray-500">
+                                                Total Paid
+                                            </span>
+
+                                            <strong className="text-green-600">
+                                                {formatMoney(
+                                                    summary.paid,
+                                                    currency
+                                                )}
+                                            </strong>
+                                        </div>
+
+                                        <div className="flex justify-between gap-3 border-t border-gray-200 pt-3">
+                                            <span className="font-semibold text-gray-700">
+                                                Outstanding Balance
+                                            </span>
+
+                                            <strong className="text-[#650d27]">
+                                                {formatMoney(
+                                                    summary.balance,
+                                                    currency
+                                                )}
+                                            </strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            )
+                        )}
                     </div>
                 )}
+            </div>
 
-                <section className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                    {statistics.map((stat) => {
-                        const Icon = stat.icon;
+            {/* MAIN INVOICE TABLE */}
 
-                        return (
-                            <div
-                                key={stat.title}
-                                className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
-                            >
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="text-sm text-gray-500">
-                                            {stat.title}
-                                        </p>
+            <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
 
-                                        <h2 className="mt-3 text-3xl font-extrabold text-gray-800">
-                                            {loading ? "..." : stat.value}
-                                        </h2>
-                                    </div>
+                <div className="flex flex-col justify-between gap-2 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
+                    <div>
+                        <h2 className="text-lg font-bold text-gray-800">
+                            My Invoices
+                        </h2>
 
-                                    <div className={`rounded-xl p-4 ${stat.color}`}>
-                                        <Icon size={25} />
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </section>
-
-                {/* Currency summaries */}
-                <section className="mb-8 grid gap-5 md:grid-cols-2">
-                    {["USD", "ZIG"].map((currency) => (
-                        <div
-                            key={currency}
-                            className="rounded-2xl bg-[#650d27] p-6 text-white shadow-sm"
-                        >
-                            <div className="flex items-center gap-3">
-                                <div className="rounded-xl bg-white/10 p-3">
-                                    <Wallet size={23} />
-                                </div>
-
-                                <div>
-                                    <p className="text-sm text-white/70">
-                                        Outstanding balance
-                                    </p>
-
-                                    <h2 className="mt-1 text-2xl font-extrabold">
-                                        {formatMoney(summary[currency]?.balance || 0, currency)}
-                                    </h2>
-                                </div>
-                            </div>
-
-                            <div className="mt-6 grid grid-cols-2 gap-4 border-t border-white/15 pt-4">
-                                <div>
-                                    <p className="text-xs text-white/60">Total invoiced</p>
-                                    <p className="mt-1 font-bold">
-                                        {formatMoney(summary[currency]?.total || 0, currency)}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <p className="text-xs text-white/60">Total paid</p>
-                                    <p className="mt-1 font-bold">
-                                        {formatMoney(summary[currency]?.paid || 0, currency)}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </section>
-
-                {/* Invoice table */}
-                <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-6">
-                        <div>
-                            <h2 className="font-bold text-gray-800">
-                                My Invoices
-                            </h2>
-
-                            <p className="mt-1 text-sm text-gray-500">
-                                Your school fee invoices and payment status.
-                            </p>
-                        </div>
-
-                        <Receipt size={25} className="text-[#790d29]" />
+                        <p className="mt-1 text-sm text-gray-500">
+                            Your school fee invoices and outstanding balances.
+                        </p>
                     </div>
 
-                    {loading ? (
-                        <div className="p-10 text-center text-sm text-gray-500">
-                            Loading your invoices...
-                        </div>
-                    ) : invoices.length === 0 ? (
-                        <div className="flex flex-col items-center px-6 py-14 text-center">
-                            <div className="rounded-full bg-gray-100 p-5 text-gray-400">
-                                <FileText size={30} />
-                            </div>
+                    <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-[#650d27]">
+                        {invoices.length} invoice(s)
+                    </span>
+                </div>
 
-                            <h3 className="mt-4 font-bold text-gray-700">
-                                No invoices available
-                            </h3>
+                <div className="overflow-x-auto">
 
-                            <p className="mt-2 text-sm text-gray-500">
-                                Your school fee invoices will appear here when issued.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[1050px] text-left text-sm">
-                                <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
-                                    <tr>
-                                        <th className="px-5 py-4">Invoice</th>
-                                        <th className="px-5 py-4">Academic Year</th>
-                                        <th className="px-5 py-4">Term</th>
-                                        <th className="px-5 py-4">Total</th>
-                                        <th className="px-5 py-4">Paid</th>
-                                        <th className="px-5 py-4">Balance</th>
-                                        <th className="px-5 py-4">Due Date</th>
-                                        <th className="px-5 py-4">Status</th>
-                                        <th className="px-5 py-4">Action</th>
-                                    </tr>
-                                </thead>
+                    <table className="w-full min-w-[950px] text-left text-sm">
 
-                                <tbody className="divide-y divide-gray-100">
-                                    {invoices.map((invoice) => (
-                                        <tr key={invoice.id} className="hover:bg-gray-50">
-                                            <td className="px-5 py-4 font-semibold text-gray-800">
-                                                {invoice.invoiceNumber}
-                                            </td>
+                        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                            <tr>
+                                <th className="px-5 py-4">Invoice</th>
+                                <th className="px-5 py-4">Academic Year</th>
+                                <th className="px-5 py-4">Term</th>
+                                <th className="px-5 py-4 text-right">Total</th>
+                                <th className="px-5 py-4 text-right">Paid</th>
+                                <th className="px-5 py-4 text-right">Balance</th>
+                                <th className="px-5 py-4">Due Date</th>
+                                <th className="px-5 py-4">Status</th>
+                                <th className="px-5 py-4 text-center">Action</th>
+                            </tr>
+                        </thead>
 
-                                            <td className="px-5 py-4 text-gray-600">
-                                                {invoice.academicYear}
-                                            </td>
+                        <tbody className="divide-y divide-gray-100">
 
-                                            <td className="px-5 py-4 text-gray-600">
-                                                {invoice.term?.replace("_", " ")}
-                                            </td>
-
-                                            <td className="px-5 py-4 font-semibold text-gray-800">
-                                                {formatMoney(invoice.totalAmount, invoice.currency)}
-                                            </td>
-
-                                            <td className="px-5 py-4 text-green-700">
-                                                {formatMoney(invoice.amountPaid, invoice.currency)}
-                                            </td>
-
-                                            <td className="px-5 py-4 font-semibold text-[#790d29]">
-                                                {formatMoney(invoice.balance, invoice.currency)}
-                                            </td>
-
-                                            <td className="px-5 py-4 text-gray-600">
-                                                {formatDate(invoice.dueDate)}
-                                            </td>
-
-                                            <td className="px-5 py-4">
-                                                <span className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(invoice.status)}`}>
-                                                    {invoice.status?.replace("_", " ")}
-                                                </span>
-                                            </td>
-
-                                            <td className="px-5 py-4">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleViewInvoice(invoice)}
-                                                    className="inline-flex items-center gap-2 rounded-lg bg-[#650d27] px-3 py-2 text-xs font-semibold text-white hover:bg-[#790d29]"
-                                                >
-                                                    <Eye size={15} />
-                                                    View
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </section>
-
-                {/* Invoice details modal */}
-                {selectedInvoice && (
-                    <div
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6"
-                        onClick={() => setSelectedInvoice(null)}
-                    >
-                        <div
-                            className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
-                            onClick={(event) => event.stopPropagation()}
-                        >
-                            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-6 py-5">
-                                <div>
-                                    <h2 className="text-lg font-extrabold text-gray-800">
-                                        Invoice Details
-                                    </h2>
-
-                                    <p className="mt-1 text-sm text-gray-500">
-                                        {selectedInvoice.invoiceNumber}
-                                    </p>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedInvoice(null)}
-                                    className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-                                    aria-label="Close invoice details"
+                            {invoices.map((invoice) => (
+                                <tr
+                                    key={invoice.id}
+                                    className="transition hover:bg-gray-50"
                                 >
-                                    <X size={22} />
-                                </button>
+                                    <td className="px-5 py-4 font-semibold text-[#650d27]">
+                                        {invoice.invoiceNumber}
+                                    </td>
+
+                                    <td className="px-5 py-4 text-gray-600">
+                                        {invoice.academicYear}
+                                    </td>
+
+                                    <td className="px-5 py-4 text-gray-600">
+                                        {invoice.term?.replace("_", " ")}
+                                    </td>
+
+                                    <td className="px-5 py-4 text-right font-medium">
+                                        {formatMoney(
+                                            invoice.totalAmount,
+                                            invoice.currency
+                                        )}
+                                    </td>
+
+                                    <td className="px-5 py-4 text-right font-medium text-green-600">
+                                        {formatMoney(
+                                            invoice.amountPaid,
+                                            invoice.currency
+                                        )}
+                                    </td>
+
+                                    <td className="px-5 py-4 text-right font-semibold text-[#650d27]">
+                                        {formatMoney(
+                                            invoice.balance,
+                                            invoice.currency
+                                        )}
+                                    </td>
+
+                                    <td className="px-5 py-4 text-gray-600">
+                                        {formatDate(invoice.dueDate)}
+                                    </td>
+
+                                    <td className="px-5 py-4">
+                                        <span
+                                            className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(
+                                                invoice.status
+                                            )}`}
+                                        >
+                                            {invoice.status?.replaceAll("_", " ")}
+                                        </span>
+                                    </td>
+
+                                    <td className="px-5 py-4 text-center">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleViewInvoice(invoice)}
+                                            className="inline-flex items-center gap-2 rounded-lg bg-[#650d27] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#790d29]"
+                                        >
+                                            <Eye size={14} />
+                                            View
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+
+                            {invoices.length === 0 && (
+                                <tr>
+                                    <td
+                                        colSpan="9"
+                                        className="px-5 py-12 text-center"
+                                    >
+                                        <Wallet
+                                            size={35}
+                                            className="mx-auto mb-3 text-gray-300"
+                                        />
+
+                                        <p className="font-semibold text-gray-600">
+                                            No invoices found
+                                        </p>
+
+                                        <p className="mt-1 text-sm text-gray-400">
+                                            Your school fee invoices will appear here.
+                                        </p>
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {/* INVOICE DETAILS MODAL */}
+
+            {selectedInvoice && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-5">
+
+                    <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+
+                        {/* Modal header */}
+
+                        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white p-5">
+
+                            <div>
+                                <h2 className="text-lg font-bold text-[#650d27] sm:text-xl">
+                                    Invoice Details
+                                </h2>
+
+                                <p className="mt-1 text-sm text-gray-500">
+                                    {selectedInvoice.invoiceNumber}
+                                </p>
                             </div>
 
-                            <div className="p-6">
-                                <div className="rounded-xl border-2 border-[#650d27] p-5 text-center">
-                                    <h3 className="text-xl font-extrabold text-[#650d27]">
-                                        DOMBOTOMBO GOVERNMENT PRIMARY SCHOOL
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedInvoice(null);
+                                    setSelectedReceipt(null);
+                                }}
+                                className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 hover:text-red-600"
+                            >
+                                <X size={22} />
+                            </button>
+                        </div>
+
+                        <div className="space-y-7 p-5 sm:p-7">
+
+                            {/* Student and invoice information */}
+
+                            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+
+                                <div className="rounded-xl bg-gray-50 p-5">
+                                    <h3 className="mb-4 font-bold text-[#650d27]">
+                                        Student Information
                                     </h3>
 
-                                    <p className="mt-2 text-xs font-semibold uppercase tracking-widest text-gray-500">
-                                        Student Fee Invoice
-                                    </p>
+                                    <div className="space-y-3 text-sm">
+                                        <p>
+                                            <span className="text-gray-500">
+                                                Student Name:
+                                            </span>
 
-                                    <p className="mt-3 text-sm font-bold text-gray-800">
-                                        {selectedInvoice.invoiceNumber}
-                                    </p>
+                                            <strong className="ml-2 text-gray-800">
+                                                {selectedInvoice.studentName}
+                                            </strong>
+                                        </p>
+
+                                        <p>
+                                            <span className="text-gray-500">
+                                                Registration Number:
+                                            </span>
+
+                                            <strong className="ml-2 text-gray-800">
+                                                {selectedInvoice.registrationNumber}
+                                            </strong>
+                                        </p>
+
+                                        <p>
+                                            <span className="text-gray-500">
+                                                Grade:
+                                            </span>
+
+                                            <strong className="ml-2 text-gray-800">
+                                                {selectedInvoice.grade}
+                                            </strong>
+                                        </p>
+                                    </div>
                                 </div>
 
-                                <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                                    {[
-                                        ["Student Name", selectedInvoice.studentName],
-                                        ["Registration Number", selectedInvoice.registrationNumber],
-                                        ["Grade", selectedInvoice.grade],
-                                        ["Academic Year", selectedInvoice.academicYear],
-                                        ["Term", selectedInvoice.term?.replace("_", " ")],
-                                        ["Issue Date", formatDate(selectedInvoice.issueDate)],
-                                        ["Due Date", formatDate(selectedInvoice.dueDate)],
-                                        ["Status", selectedInvoice.status?.replace("_", " ")],
-                                    ].map(([label, value]) => (
-                                        <div key={label}>
-                                            <p className="text-xs text-gray-500">{label}</p>
-                                            <p className="mt-1 font-semibold text-gray-800">
-                                                {value || "Not available"}
-                                            </p>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <div className="mt-8">
-                                    <h3 className="font-bold text-gray-800">
-                                        Itemised Fee Breakdown
+                                <div className="rounded-xl bg-gray-50 p-5">
+                                    <h3 className="mb-4 font-bold text-[#650d27]">
+                                        Invoice Information
                                     </h3>
 
-                                    <div className="mt-3 overflow-x-auto rounded-xl border border-gray-100">
-                                        <table className="w-full min-w-[500px] text-left text-sm">
-                                            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-                                                <tr>
-                                                    <th className="px-4 py-3">Fee Item</th>
-                                                    <th className="px-4 py-3">Description</th>
-                                                    <th className="px-4 py-3 text-right">Amount</th>
-                                                </tr>
-                                            </thead>
+                                    <div className="space-y-3 text-sm">
+                                        <p>
+                                            <span className="text-gray-500">
+                                                Academic Year:
+                                            </span>
 
-                                            <tbody className="divide-y divide-gray-100">
-                                                {(selectedInvoice.invoiceItems || []).map((item) => (
-                                                    <tr key={item.id}>
+                                            <strong className="ml-2 text-gray-800">
+                                                {selectedInvoice.academicYear}
+                                            </strong>
+                                        </p>
+
+                                        <p>
+                                            <span className="text-gray-500">
+                                                Term:
+                                            </span>
+
+                                            <strong className="ml-2 text-gray-800">
+                                                {selectedInvoice.term?.replace("_", " ")}
+                                            </strong>
+                                        </p>
+
+                                        <p>
+                                            <span className="text-gray-500">
+                                                Issue Date:
+                                            </span>
+
+                                            <strong className="ml-2 text-gray-800">
+                                                {formatDate(selectedInvoice.issueDate)}
+                                            </strong>
+                                        </p>
+
+                                        <p>
+                                            <span className="text-gray-500">
+                                                Due Date:
+                                            </span>
+
+                                            <strong className="ml-2 text-gray-800">
+                                                {formatDate(selectedInvoice.dueDate)}
+                                            </strong>
+                                        </p>
+
+                                        <p>
+                                            <span className="text-gray-500">
+                                                Status:
+                                            </span>
+
+                                            <span
+                                                className={`ml-2 inline-flex rounded-full px-2 py-1 text-xs font-semibold ${getStatusStyle(
+                                                    selectedInvoice.status
+                                                )}`}
+                                            >
+                                                {selectedInvoice.status?.replaceAll("_", " ")}
+                                            </span>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Itemised fee breakdown */}
+
+                            <div>
+                                <h3 className="mb-4 font-bold text-gray-800">
+                                    Itemised Fee Breakdown
+                                </h3>
+
+                                <div className="overflow-x-auto rounded-xl border border-gray-100">
+
+                                    <table className="w-full min-w-[500px] text-left text-sm">
+
+                                        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                                            <tr>
+                                                <th className="px-4 py-3">Fee Item</th>
+                                                <th className="px-4 py-3">Description</th>
+                                                <th className="px-4 py-3 text-right">Amount</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody className="divide-y divide-gray-100">
+                                            {(selectedInvoice.invoiceItems || []).map(
+                                                (item, index) => (
+                                                    <tr key={item.id ?? index}>
                                                         <td className="px-4 py-3 font-medium text-gray-800">
                                                             {item.name}
                                                         </td>
@@ -742,91 +1203,162 @@ export default function StudentInvoices() {
                                                             {item.description || "-"}
                                                         </td>
 
-                                                        <td className="px-4 py-3 text-right font-semibold text-gray-800">
-                                                            {formatMoney(item.amount, selectedInvoice.currency)}
+                                                        <td className="px-4 py-3 text-right font-semibold">
+                                                            {formatMoney(
+                                                                item.amount,
+                                                                selectedInvoice.currency
+                                                            )}
                                                         </td>
                                                     </tr>
-                                                ))}
+                                                )
+                                            )}
 
-                                                {(!selectedInvoice.invoiceItems || selectedInvoice.invoiceItems.length === 0) && (
-                                                    <tr>
-                                                        <td colSpan="3" className="px-4 py-6 text-center text-gray-500">
-                                                            No fee items available.
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                            {(selectedInvoice.invoiceItems || []).length === 0 && (
+                                                <tr>
+                                                    <td
+                                                        colSpan="3"
+                                                        className="px-4 py-6 text-center text-gray-500"
+                                                    >
+                                                        No fee items available.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
                                 </div>
+                            </div>
 
-                                <div className="ml-auto mt-6 max-w-sm space-y-3 rounded-xl bg-gray-50 p-5">
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-gray-500">Total Amount</span>
-                                        <strong>{formatMoney(selectedInvoice.totalAmount, selectedInvoice.currency)}</strong>
-                                    </div>
+                            {/* Invoice financial summary */}
 
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-gray-500">Amount Paid</span>
-                                        <strong className="text-green-700">
-                                            {formatMoney(selectedInvoice.amountPaid, selectedInvoice.currency)}
+                            <div className="rounded-xl border border-gray-100 bg-gray-50 p-5">
+
+                                <div className="ml-auto max-w-sm space-y-3 text-sm">
+
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-gray-500">
+                                            Total Amount
+                                        </span>
+
+                                        <strong>
+                                            {formatMoney(
+                                                selectedInvoice.totalAmount,
+                                                selectedInvoice.currency
+                                            )}
                                         </strong>
                                     </div>
 
-                                    <div className="flex justify-between border-t border-gray-200 pt-3">
-                                        <span className="font-bold text-[#650d27]">
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-gray-500">
+                                            Amount Paid
+                                        </span>
+
+                                        <strong className="text-green-600">
+                                            {formatMoney(
+                                                selectedInvoice.amountPaid,
+                                                selectedInvoice.currency
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                    <div className="flex justify-between gap-4 border-t border-gray-200 pt-3">
+                                        <span className="font-bold text-gray-700">
                                             Outstanding Balance
                                         </span>
 
                                         <strong className="text-lg text-[#650d27]">
-                                            {formatMoney(selectedInvoice.balance, selectedInvoice.currency)}
+                                            {formatMoney(
+                                                selectedInvoice.balance,
+                                                selectedInvoice.currency
+                                            )}
                                         </strong>
                                     </div>
                                 </div>
+                            </div>
 
-                                <div className="mt-8">
-                                    <div className="flex items-center gap-2">
-                                        <CreditCard size={21} className="text-[#790d29]" />
+                            {/* PAYMENT HISTORY */}
 
+                            <div>
+                                <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                                    <div>
                                         <h3 className="font-bold text-gray-800">
                                             Payment History
                                         </h3>
+
+                                        <p className="mt-1 text-xs text-gray-500">
+                                            Payments and their associated receipts.
+                                        </p>
                                     </div>
 
-                                    {paymentsLoading && (
-                                        <p className="mt-4 rounded-xl bg-gray-50 p-5 text-center text-sm text-gray-500">
-                                            Loading payment history...
-                                        </p>
-                                    )}
+                                    <span className="text-xs font-medium text-gray-500">
+                                        {payments.length} payment(s)
+                                    </span>
+                                </div>
 
-                                    {paymentsError && (
-                                        <p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-600">
-                                            {paymentsError}
-                                        </p>
-                                    )}
+                                {paymentsLoading && (
+                                    <div className="flex items-center gap-2 py-5 text-sm text-gray-500">
+                                        <RefreshCw size={16} className="animate-spin" />
+                                        Loading payment history...
+                                    </div>
+                                )}
 
-                                    {!paymentsLoading && !paymentsError && (
-                                        <div className="mt-4 overflow-x-auto rounded-xl border border-gray-100">
-                                            <table className="w-full min-w-[650px] text-left text-sm">
-                                                <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-                                                    <tr>
-                                                        <th className="px-4 py-3">Payment Reference</th>
-                                                        <th className="px-4 py-3">Receipt Number</th>
-                                                        <th className="px-4 py-3">Payment Date</th>
-                                                        <th className="px-4 py-3">Method</th>
-                                                        <th className="px-4 py-3 text-right">Amount</th>
-                                                    </tr>
-                                                </thead>
+                                {paymentsError && (
+                                    <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                                        {paymentsError}
+                                    </div>
+                                )}
 
-                                                <tbody className="divide-y divide-gray-100">
-                                                    {payments.map((payment) => (
+                                {!paymentsLoading && !paymentsError && (
+                                    <div className="overflow-x-auto rounded-xl border border-gray-100">
+
+                                        <table className="w-full min-w-[850px] text-left text-sm">
+
+                                            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                                                <tr>
+                                                    <th className="px-4 py-3">
+                                                        Payment Reference
+                                                    </th>
+
+                                                    <th className="px-4 py-3">
+                                                        Receipt Number
+                                                    </th>
+
+                                                    <th className="px-4 py-3">
+                                                        Payment Date
+                                                    </th>
+
+                                                    <th className="px-4 py-3">
+                                                        Method
+                                                    </th>
+
+                                                    <th className="px-4 py-3 text-right">
+                                                        Amount
+                                                    </th>
+
+                                                    <th className="px-4 py-3 text-center">
+                                                        Receipt
+                                                    </th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody className="divide-y divide-gray-100">
+
+                                                {payments.map((payment) => {
+                                                    const paymentReceipt = receipts.find(
+                                                        (receipt) =>
+                                                            Number(receipt.paymentId) ===
+                                                            Number(payment.id)
+                                                    );
+
+                                                    return (
                                                         <tr key={payment.id}>
                                                             <td className="px-4 py-3 font-medium text-gray-800">
                                                                 {payment.paymentReference}
                                                             </td>
 
                                                             <td className="px-4 py-3 text-[#790d29]">
-                                                                {payment.receiptNumber || "-"}
+                                                                {paymentReceipt?.receiptNumber ||
+                                                                    payment.receiptNumber ||
+                                                                    "-"}
                                                             </td>
 
                                                             <td className="px-4 py-3 text-gray-600">
@@ -834,52 +1366,381 @@ export default function StudentInvoices() {
                                                             </td>
 
                                                             <td className="px-4 py-3 text-gray-600">
-                                                                {payment.paymentMethod?.replace("_", " ")}
+                                                                {payment.paymentMethod?.replaceAll(
+                                                                    "_",
+                                                                    " "
+                                                                )}
                                                             </td>
 
                                                             <td className="px-4 py-3 text-right font-semibold text-gray-800">
-                                                                {formatMoney(payment.amount, selectedInvoice.currency)}
+                                                                {formatMoney(
+                                                                    payment.amount,
+                                                                    selectedInvoice.currency
+                                                                )}
+                                                            </td>
+
+                                                            <td className="px-4 py-3 text-center">
+                                                                {paymentReceipt ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            setSelectedReceipt(
+                                                                                paymentReceipt
+                                                                            )
+                                                                        }
+                                                                        className="inline-flex items-center gap-2 rounded-lg bg-[#650d27] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#790d29]"
+                                                                    >
+                                                                        <Receipt size={14} />
+                                                                        View Receipt
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className="text-xs text-gray-400">
+                                                                        Not available
+                                                                    </span>
+                                                                )}
                                                             </td>
                                                         </tr>
-                                                    ))}
+                                                    );
+                                                })}
 
-                                                    {payments.length === 0 && (
-                                                        <tr>
-                                                            <td colSpan="5" className="px-4 py-6 text-center text-gray-500">
-                                                                No payments recorded for this invoice.
-                                                            </td>
-                                                        </tr>
-                                                    )}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    )}
-                                </div>
+                                                {payments.length === 0 && (
+                                                    <tr>
+                                                        <td
+                                                            colSpan="6"
+                                                            className="px-4 py-6 text-center text-gray-500"
+                                                        >
+                                                            No payments recorded for this invoice.
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
 
-                                <div className="mt-8 flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedInvoice(null)}
-                                        className="rounded-lg border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-                                    >
-                                        Close
-                                    </button>
+                                {receiptsLoading && (
+                                    <p className="mt-3 text-sm text-gray-500">
+                                        Loading payment receipts...
+                                    </p>
+                                )}
 
-                                    <button
-                                        type="button"
-                                        onClick={handlePrintInvoice}
-                                        disabled={paymentsLoading}
-                                        className="inline-flex items-center gap-2 rounded-lg bg-[#650d27] px-5 py-3 text-sm font-semibold text-white hover:bg-[#790d29] disabled:cursor-not-allowed disabled:opacity-50"
-                                    >
-                                        <Printer size={17} />
-                                        Print / Save PDF
-                                    </button>
-                                </div>
+                                {receiptsError && (
+                                    <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                                        {receiptsError}
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* INVOICE ACTIONS */}
+
+                            <div className="flex flex-col justify-end gap-3 border-t border-gray-100 pt-5 sm:flex-row">
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        handlePrintInvoice(selectedInvoice)
+                                    }
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#650d27] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#790d29]"
+                                >
+                                    <Printer size={17} />
+                                    Print / Save Invoice PDF
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedInvoice(null)}
+                                    className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+                                >
+                                    Close
+                                </button>
                             </div>
                         </div>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
+
+            {/* RECEIPT DETAILS MODAL */}
+
+            {selectedReceipt && (
+                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-5">
+
+                    <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+
+                        {/* Receipt header */}
+
+                        <div className="flex items-center justify-between border-b border-gray-100 p-5">
+
+                            <div className="flex items-center gap-3">
+                                <div className="rounded-xl bg-rose-50 p-3 text-[#650d27]">
+                                    <Receipt size={23} />
+                                </div>
+
+                                <div>
+                                    <h2 className="text-lg font-bold text-[#650d27]">
+                                        Payment Receipt
+                                    </h2>
+
+                                    <p className="mt-1 text-sm text-gray-500">
+                                        {selectedReceipt.receiptNumber}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setSelectedReceipt(null)}
+                                className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 hover:text-red-600"
+                            >
+                                <X size={22} />
+                            </button>
+                        </div>
+
+                        <div className="space-y-6 p-5 sm:p-7">
+
+                            {/* Amount received */}
+
+                            <div className="rounded-2xl border border-[#d5ad55]/50 bg-[#faf7f0] p-6 text-center">
+
+                                <p className="text-sm font-medium text-gray-500">
+                                    Amount Received
+                                </p>
+
+                                <h3 className="mt-2 text-3xl font-bold text-[#650d27]">
+                                    {formatMoney(
+                                        selectedReceipt.amount,
+                                        selectedReceipt.currency
+                                    )}
+                                </h3>
+
+                                <span className="mt-3 inline-flex rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
+                                    Payment Recorded
+                                </span>
+                            </div>
+
+                            {/* Receipt details */}
+
+                            <div>
+                                <h3 className="mb-4 font-bold text-gray-800">
+                                    Receipt Information
+                                </h3>
+
+                                <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Receipt Number
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-[#650d27]">
+                                            {selectedReceipt.receiptNumber}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Payment Reference
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.paymentReference}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Invoice Number
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.invoiceNumber}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Payment Method
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.paymentMethod?.replaceAll(
+                                                "_",
+                                                " "
+                                            )}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Payment Date
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {formatDate(selectedReceipt.paymentDate)}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Issued At
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {formatDateTime(selectedReceipt.issuedAt)}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Student information */}
+
+                            <div className="rounded-xl bg-gray-50 p-5">
+
+                                <h3 className="mb-4 font-bold text-gray-800">
+                                    Student Information
+                                </h3>
+
+                                <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Student Name
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.studentName}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Registration Number
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.registrationNumber}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Grade
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.grade}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Academic Year
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.academicYear}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Term
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.term?.replace("_", " ")}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-gray-500">
+                                            Received By
+                                        </p>
+
+                                        <p className="mt-1 font-semibold text-gray-800">
+                                            {selectedReceipt.receivedBy || "-"}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Balance information */}
+
+                            <div>
+                                <h3 className="mb-4 font-bold text-gray-800">
+                                    Balance Information
+                                </h3>
+
+                                <div className="space-y-3 rounded-xl border border-gray-100 p-5 text-sm">
+
+                                    <div className="flex justify-between gap-3">
+                                        <span className="text-gray-500">
+                                            Previous Balance
+                                        </span>
+
+                                        <strong>
+                                            {formatMoney(
+                                                selectedReceipt.previousBalance,
+                                                selectedReceipt.currency
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                    <div className="flex justify-between gap-3 border-t border-gray-100 pt-3">
+                                        <span className="font-semibold text-gray-700">
+                                            Remaining Balance
+                                        </span>
+
+                                        <strong className="text-lg text-[#650d27]">
+                                            {formatMoney(
+                                                selectedReceipt.remainingBalance,
+                                                selectedReceipt.currency
+                                            )}
+                                        </strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Description */}
+
+                            {selectedReceipt.description && (
+                                <div>
+                                    <h3 className="mb-2 font-bold text-gray-800">
+                                        Description
+                                    </h3>
+
+                                    <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-600">
+                                        {selectedReceipt.description}
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Receipt actions */}
+
+                            <div className="flex flex-col justify-end gap-3 border-t border-gray-100 pt-5 sm:flex-row">
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        handlePrintReceipt(selectedReceipt)
+                                    }
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#650d27] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#790d29]"
+                                >
+                                    <Printer size={17} />
+                                    Print / Save Receipt PDF
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedReceipt(null)}
+                                    className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
