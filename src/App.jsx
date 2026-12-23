@@ -8,7 +8,7 @@ import Register from "./pages/Register";
 import AdminStudents from "./pages/admin/AdminStudents";
 import AdminEnrollments from "./pages/admin/AdminEnrollments";
 import AdminDashboard from "./pages/admin/AdminDashboard";
-import PrincipalLectures from "./pages/admin/PrincipalLectures";
+import FinanceDashboard from "./pages/admin/FinanceDashboard";
 
 import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentProfile from "./pages/student/StudentProfile";
@@ -53,6 +53,15 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
             <AdminEnrollments />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route 
+        path="/admin/fees"
+        element={
+          <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+            <FinanceDashboard />
           </ProtectedRoute>
         }
       />
