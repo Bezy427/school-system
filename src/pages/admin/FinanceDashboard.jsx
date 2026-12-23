@@ -128,7 +128,8 @@ export default function FinanceDashboard() {
         <div className="min-h-screen bg-[#f6f6f8] p-5 text-[#29232a] md:p-8">
             <div className="mx-auto max-w-[1500px] space-y-7">
 
-                <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                
+                <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
                     <div>
                         <NavLink
                             to="/admin"
@@ -147,18 +148,28 @@ export default function FinanceDashboard() {
                         </p>
                     </div>
 
-                    <button
-                        onClick={loadFinanceData}
-                        disabled={loading}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#650d27] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#790d29] disabled:opacity-60"
-                    >
-                        <RefreshCw
-                            size={17}
-                            className={loading ? "animate-spin" : ""}
-                        />
-                        Refresh Data
-                    </button>
+                    <div className="flex flex-wrap gap-3">
+                        <NavLink
+                            to="/admin/fee-structures"
+                            className="inline-flex items-center justify-center rounded-xl border border-[#650d27] bg-white px-5 py-3 text-sm font-bold text-[#650d27] hover:bg-[#f7e9ed]"
+                        >
+                            Manage Fee Structures
+                        </NavLink>
+
+                        <button
+                            onClick={loadFinanceData}
+                            disabled={loading}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#650d27] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#790d29] disabled:opacity-60"
+                        >
+                            <RefreshCw
+                                size={17}
+                                className={loading ? "animate-spin" : ""}
+                            />
+                            Refresh Data
+                        </button>
+                    </div>
                 </header>
+
 
                 {errors.length > 0 && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">

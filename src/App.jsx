@@ -9,6 +9,7 @@ import AdminStudents from "./pages/admin/AdminStudents";
 import AdminEnrollments from "./pages/admin/AdminEnrollments";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import FinanceDashboard from "./pages/admin/FinanceDashboard";
+import FeeStructures from "./pages/admin/FeeStructures";
 
 import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentProfile from "./pages/student/StudentProfile";
@@ -62,6 +63,15 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
             <FinanceDashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin/fee-structures"
+        element={
+          <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+            <FeeStructures />
           </ProtectedRoute>
         }
       />
