@@ -12,6 +12,7 @@ import FinanceDashboard from "./pages/admin/FinanceDashboard";
 import FeeStructures from "./pages/admin/FeeStructures";
 import Invoices from "./pages/admin/Invoices";
 import StudentInvoices from "./pages/student/StudentInvoices";
+import Events from "./pages/admin/Events";
 
 import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentProfile from "./pages/student/StudentProfile";
@@ -83,6 +84,15 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
             <Invoices />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route 
+        path="/admin/events"
+        element={
+          <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+            <Events />
           </ProtectedRoute>
         }
       />

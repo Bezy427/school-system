@@ -51,7 +51,8 @@ const navigation = [
     { name: "Examinations", path: "/admin/examinations", icon: ClipboardList },
     { name: "Fees & Payments", path: "/admin/fees", icon: Wallet },
     { name: "Announcements", path: "/admin/announcements", icon: Bell },
-];
+    { name: "Events", path: "/admin/events", icon: CalendarCheck },
+  ];
 
 const cardClass =
     "rounded-xl border border-[#eee9eb] bg-white shadow-sm transition-shadow hover:shadow-md";
