@@ -20,6 +20,7 @@ import StudentSubjects from "./pages/student/StudentSubjects";
 import Assignments from "./pages/student/Assignments";
 import StudentAttendance from "./pages/student/StudentAttendance";
 import StudentResults from "./pages/student/StudentResults";
+import StudentEvents from "./pages/student/StudentEvents";
 
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
 
@@ -157,6 +158,15 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={["STUDENT"]}>
             <StudentInvoices />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/students/events"
+        element={
+          <ProtectedRoute allowedRoles={["STUDENT"]}>
+            <StudentEvents />
           </ProtectedRoute>
         }
       />
