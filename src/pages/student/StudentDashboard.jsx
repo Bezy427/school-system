@@ -19,6 +19,7 @@ import {
     ArrowUpRight,
     Settings,
     ClipboardCheck,
+    Megaphone,
 } from "lucide-react";
 
 import {
@@ -27,6 +28,7 @@ import {
 } from "../../services/studentService";
 import { getStudentLectures } from "../../services/lectureService";
 import { getMyAssignments } from "../../services/assignmentService";
+import { getPublishedAnnouncements } from "../../services/announcementService";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
@@ -40,6 +42,7 @@ const navigation = [
     { name: "Timetable", icon: CalendarDays, path: "/students/timetable" },
     { name: "School Fees", icon: Wallet, path: "/students/fees" },
     { name: "School Events", icon: Bell, path: "/students/events" },
+    { name: "Announcements", icon: Megaphone, path: "/students/announcements" },
 ];
 
 async function fetchStudentData(endpoint) {
@@ -75,7 +78,9 @@ async function fetchStudentData(endpoint) {
 function formatDate(dateValue) {
     if (!dateValue) return "Date not available";
 
-    const date = new Date(`${dateValue}T00:00:00`);
+    const date = new Date(
+        dateValue.length === 10 ? `${dateValue}T00:00:00` : dateValue
+    );
 
     if (Number.isNaN(date.getTime())) {
         return "Date not available";
@@ -114,6 +119,30 @@ function compareAcademicYears(a, b) {
     return String(a || "").localeCompare(String(b || ""));
 }
 
+// Must match the storage key used by StudentAnnouncements.jsx.
+function getAnnouncementReadKey(user) {
+    const identity =
+        user.id ??
+        user.userId ??
+        user.email ??
+        user.username ??
+        "student";
+
+    return `studentAnnouncementsRead:${identity}`;
+}
+
+function getReadAnnouncementIds(user) {
+    try {
+        const saved = JSON.parse(
+            localStorage.getItem(getAnnouncementReadKey(user)) || "[]"
+        );
+
+        return Array.isArray(saved) ? saved.map(String) : [];
+    } catch {
+        return [];
+    }
+}
+
 export default function StudentDashboard() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -123,6 +152,8 @@ export default function StudentDashboard() {
     const [assignments, setAssignments] = useState([]);
     const [exams, setExams] = useState([]);
     const [events, setEvents] = useState([]);
+    const [announcements, setAnnouncements] = useState([]);
+    const [unreadAnnouncementCount, setUnreadAnnouncementCount] = useState(0);
 
     const [profileLoading, setProfileLoading] = useState(true);
     const [enrollmentsLoading, setEnrollmentsLoading] = useState(true);
@@ -130,6 +161,7 @@ export default function StudentDashboard() {
     const [assignmentsLoading, setAssignmentsLoading] = useState(true);
     const [examsLoading, setExamsLoading] = useState(true);
     const [eventsLoading, setEventsLoading] = useState(true);
+    const [announcementsLoading, setAnnouncementsLoading] = useState(true);
 
     const [profileError, setProfileError] = useState("");
     const [enrollmentsError, setEnrollmentsError] = useState("");
@@ -137,6 +169,7 @@ export default function StudentDashboard() {
     const [assignmentsError, setAssignmentsError] = useState("");
     const [examsError, setExamsError] = useState("");
     const [eventsError, setEventsError] = useState("");
+    const [announcementsError, setAnnouncementsError] = useState("");
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -290,17 +323,96 @@ export default function StudentDashboard() {
             }
         }
 
+        async function loadSchoolAnnouncements() {
+            try {
+                const data = await getPublishedAnnouncements();
+
+                if (!Array.isArray(data)) {
+                    throw new Error(
+                        "Invalid announcements data received from the server."
+                    );
+                }
+
+                if (active) {
+                    setAnnouncements(data);
+                    setAnnouncementsError("");
+
+                    // Calculate unread announcements using individual read IDs.
+                    const readIds = getReadAnnouncementIds(user);
+
+                    const unreadCount = data.filter(
+                        (announcement) =>
+                            !readIds.includes(String(announcement.id))
+                    ).length;
+
+                    setUnreadAnnouncementCount(unreadCount);
+                }
+            } catch (err) {
+                if (active) {
+                    setAnnouncementsError(
+                        err.message || "Failed to load school announcements."
+                    );
+                }
+            } finally {
+                if (active) {
+                    setAnnouncementsLoading(false);
+                }
+            }
+        }
+
         loadStudentProfile();
         loadStudentEnrollments();
         loadStudentLectures();
         loadStudentAssignments();
         loadStudentExams();
         loadSchoolEvents();
+        loadSchoolAnnouncements();
 
         return () => {
             active = false;
         };
     }, []);
+
+    // Recalculate the bell count whenever the dashboard becomes active again.
+    useEffect(() => {
+        if (location.pathname !== "/students") return;
+
+        const readIds = getReadAnnouncementIds(user);
+
+        const unreadCount = announcements.filter(
+            (announcement) =>
+                !readIds.includes(String(announcement.id))
+        ).length;
+
+        setUnreadAnnouncementCount(unreadCount);
+    }, [location.pathname, announcements]);
+
+    // Keep the count synchronized if read status changes in another tab.
+    useEffect(() => {
+        const updateUnreadCount = (event) => {
+            if (
+                event.key &&
+                event.key !== getAnnouncementReadKey(user)
+            ) {
+                return;
+            }
+
+            const readIds = getReadAnnouncementIds(user);
+
+            const unreadCount = announcements.filter(
+                (announcement) =>
+                    !readIds.includes(String(announcement.id))
+            ).length;
+
+            setUnreadAnnouncementCount(unreadCount);
+        };
+
+        window.addEventListener("storage", updateUnreadCount);
+
+        return () => {
+            window.removeEventListener("storage", updateUnreadCount);
+        };
+    }, [announcements]);
 
     const studentName = student
         ? `${student.firstName || ""} ${student.lastName || ""}`.trim()
@@ -394,6 +506,11 @@ export default function StudentDashboard() {
             color: "bg-green-50 text-green-700",
         },
     ];
+
+    // Opening notifications does not mark announcements as read.
+    const openNotifications = () => {
+        navigate("/students/announcements");
+    };
 
     const logout = () => {
         localStorage.removeItem("token");
@@ -550,14 +667,28 @@ export default function StudentDashboard() {
 
                     <div className="flex items-center gap-4">
                         <button
+                            type="button"
                             className="relative rounded-full p-2 text-gray-500 transition hover:bg-gray-100"
-                            aria-label="Notifications"
-                            onClick={() => navigate("/students/events")}
+                            aria-label={`Notifications${
+                                unreadAnnouncementCount > 0
+                                    ? `, ${unreadAnnouncementCount} unread announcements`
+                                    : ""
+                            }`}
+                            title={
+                                unreadAnnouncementCount > 0
+                                    ? `${unreadAnnouncementCount} unread announcements`
+                                    : "No unread announcements"
+                            }
+                            onClick={openNotifications}
                         >
                             <Bell size={22} />
 
-                            {!eventsLoading && upcomingEvents.length > 0 && (
-                                <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500" />
+                            {!announcementsLoading && unreadAnnouncementCount > 0 && (
+                                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                                    {unreadAnnouncementCount > 9
+                                        ? "9+"
+                                        : unreadAnnouncementCount}
+                                </span>
                             )}
                         </button>
 
@@ -882,76 +1013,98 @@ export default function StudentDashboard() {
                                     </h3>
 
                                     <p className="mt-1 text-sm text-gray-500">
-                                        School updates
+                                        Latest school notices
                                     </p>
                                 </div>
 
-                                <Bell className="text-[#790d29]" size={23} />
+                                <Megaphone className="text-[#790d29]" size={23} />
                             </div>
 
                             <div className="mt-5 space-y-4">
-                                {eventsLoading && (
+                                {announcementsLoading && (
                                     <p className="py-6 text-center text-sm text-gray-500">
                                         Loading school announcements...
                                     </p>
                                 )}
 
-                                {eventsError && (
+                                {announcementsError && (
                                     <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
-                                        {eventsError}
+                                        {announcementsError}
                                     </p>
                                 )}
 
-                                {!eventsLoading && !eventsError && upcomingEvents.length === 0 && (
-                                    <div className="flex flex-col items-center py-6 text-center">
-                                        <div className="rounded-full bg-gray-100 p-4 text-gray-400">
-                                            <Bell size={25} />
-                                        </div>
-
-                                        <p className="mt-4 text-sm font-semibold text-gray-700">
-                                            No upcoming announcements
-                                        </p>
-
-                                        <p className="mt-2 text-xs leading-5 text-gray-400">
-                                            New school activities will appear here.
-                                        </p>
-                                    </div>
-                                )}
-
-                                {!eventsLoading && !eventsError && upcomingEvents.slice(0, 3).map((event) => (
-                                    <div
-                                        key={event.id}
-                                        className="rounded-xl border border-gray-100 p-4"
-                                    >
-                                        <div className="flex items-start gap-3">
-                                            <div className="rounded-lg bg-[#790d29]/10 p-2 text-[#790d29]">
-                                                <CalendarDays size={19} />
+                                {!announcementsLoading &&
+                                    !announcementsError &&
+                                    announcements.length === 0 && (
+                                        <div className="flex flex-col items-center py-6 text-center">
+                                            <div className="rounded-full bg-gray-100 p-4 text-gray-400">
+                                                <Bell size={25} />
                                             </div>
 
-                                            <div className="min-w-0">
-                                                <h4 className="font-semibold text-gray-800">
-                                                    {event.title || "School Event"}
-                                                </h4>
+                                            <p className="mt-4 text-sm font-semibold text-gray-700">
+                                                No published announcements
+                                            </p>
 
-                                                <p className="mt-1 text-xs text-gray-500">
-                                                    {formatDate(event.date)}
-                                                </p>
-
-                                                {event.startTime && (
-                                                    <p className="mt-1 text-xs text-gray-400">
-                                                        {formatTime(event.startTime)}
-                                                    </p>
-                                                )}
-                                            </div>
+                                            <p className="mt-2 text-xs leading-5 text-gray-400">
+                                                New school notices will appear here.
+                                            </p>
                                         </div>
-                                    </div>
-                                ))}
+                                    )}
+
+                                {!announcementsLoading &&
+                                    !announcementsError &&
+                                    announcements.slice(0, 3).map((announcement) => {
+                                        const isRead = getReadAnnouncementIds(user)
+                                            .includes(String(announcement.id));
+
+                                        return (
+                                            <div
+                                                key={announcement.id}
+                                                className="rounded-xl border border-gray-100 p-4"
+                                            >
+                                                <div className="flex items-start gap-3">
+                                                    <div className="rounded-lg bg-[#790d29]/10 p-2 text-[#790d29]">
+                                                        <Megaphone size={19} />
+                                                    </div>
+
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <h4 className="font-semibold text-gray-800">
+                                                                {announcement.title}
+                                                            </h4>
+
+                                                            <span
+                                                                className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${
+                                                                    isRead
+                                                                        ? "bg-gray-100 text-gray-500"
+                                                                        : "bg-red-50 text-red-700"
+                                                                }`}
+                                                            >
+                                                                {isRead ? "Read" : "New"}
+                                                            </span>
+                                                        </div>
+
+                                                        <p className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500">
+                                                            {announcement.content}
+                                                        </p>
+
+                                                        <p className="mt-2 text-xs text-gray-400">
+                                                            {formatDate(
+                                                                announcement.publishedAt ||
+                                                                announcement.createdAt
+                                                            )}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
 
                                 <Link
-                                    to="/students/events"
+                                    to="/students/announcements"
                                     className="inline-flex items-center gap-2 text-sm font-semibold text-[#790d29] hover:underline"
                                 >
-                                    View all events
+                                    View all announcements
                                     <ChevronRight size={16} />
                                 </Link>
                             </div>

@@ -13,6 +13,7 @@ import FeeStructures from "./pages/admin/FeeStructures";
 import Invoices from "./pages/admin/Invoices";
 import StudentInvoices from "./pages/student/StudentInvoices";
 import Events from "./pages/admin/Events";
+import Announcements from "./pages/admin/Announcements";
 
 import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentProfile from "./pages/student/StudentProfile";
@@ -21,6 +22,7 @@ import Assignments from "./pages/student/Assignments";
 import StudentAttendance from "./pages/student/StudentAttendance";
 import StudentResults from "./pages/student/StudentResults";
 import StudentEvents from "./pages/student/StudentEvents";
+import StudentAnnouncements from "./pages/student/StudentAnnouncements";
 
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
 
@@ -97,6 +99,14 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/admin/announcements"
+        element={
+            <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+                <Announcements />
+            </ProtectedRoute>
+        }
+      />
 
       {/* Student routes */}
       <Route
@@ -168,6 +178,15 @@ export default function App() {
           <ProtectedRoute allowedRoles={["STUDENT"]}>
             <StudentEvents />
           </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/students/announcements"
+        element={
+            <ProtectedRoute allowedRoles={["STUDENT"]}>
+                <StudentAnnouncements />
+            </ProtectedRoute>
         }
       />
 
