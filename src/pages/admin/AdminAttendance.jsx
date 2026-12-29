@@ -2,6 +2,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
+    ResponsiveContainer,
+    CartesianGrid,
+    XAxis,
+    YAxis,
+    Tooltip,
+    Legend,
+    LineChart,
+    Line,
+    BarChart,
+    Bar,
+} from "recharts";
+import {
     School,
     LayoutDashboard,
     Users,
@@ -33,7 +45,10 @@ import {
     getAttendanceByAcademicYear,
     getAttendanceByDate,
 } from "../../services/attendanceService";
-
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import * as XLSX from "xlsx";
+import { Download, FileSpreadsheet, FileText } from "lucide-react";
 const navigation = [
     { name: "Dashboard", path: "/admin", icon: LayoutDashboard },
     { name: "Students", path: "/admin/students", icon: Users },
@@ -183,12 +198,264 @@ export default function AdminAttendance() {
         return { total, present, absent, late, excused, percentage };
     }, [filteredAttendance]);
 
+
+    // Monthly attendance trends
+    const monthlyTrends = useMemo(() => {
+        const months = {};
+
+        filteredAttendance.forEach((record) => {
+            if (!record.date) return;
+
+            const monthKey = record.date.substring(0, 7);
+
+            if (!/^\d{4}-\d{2}$/.test(monthKey)) return;
+
+            if (!months[monthKey]) {
+                months[monthKey] = {
+                    monthKey,
+                    Present: 0,
+                    Absent: 0,
+                    Late: 0,
+                    Excused: 0,
+                };
+            }
+
+            const status = record.status?.toUpperCase();
+
+            if (status === "PRESENT") months[monthKey].Present++;
+            if (status === "ABSENT") months[monthKey].Absent++;
+            if (status === "LATE") months[monthKey].Late++;
+            if (status === "EXCUSED") months[monthKey].Excused++;
+        });
+
+        return Object.values(months)
+            .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+            .map((month) => ({
+                ...month,
+                month: new Date(
+                    `${month.monthKey}-01T00:00:00`
+                ).toLocaleDateString("en-GB", {
+                    month: "short",
+                    year: "numeric",
+                }),
+            }));
+    }, [filteredAttendance]);
+
+    // Attendance performance by subject
+    const subjectAnalytics = useMemo(() => {
+        const subjects = {};
+
+        filteredAttendance.forEach((record) => {
+            const subject = record.subjectName || "Unknown Subject";
+
+            if (!subjects[subject]) {
+                subjects[subject] = {
+                    subject,
+                    total: 0,
+                    present: 0,
+                    absent: 0,
+                    late: 0,
+                    excused: 0,
+                };
+            }
+
+            subjects[subject].total++;
+
+            const status = record.status?.toUpperCase();
+
+            if (status === "PRESENT") subjects[subject].present++;
+            if (status === "ABSENT") subjects[subject].absent++;
+            if (status === "LATE") subjects[subject].late++;
+            if (status === "EXCUSED") subjects[subject].excused++;
+        });
+
+        return Object.values(subjects)
+            .map((subject) => ({
+                ...subject,
+                attendanceRate: subject.total
+                    ? Number(
+                        (
+                            ((subject.present + subject.late) /
+                                subject.total) *
+                            100
+                        ).toFixed(1)
+                    )
+                    : 0,
+            }))
+            .sort((a, b) => b.attendanceRate - a.attendanceRate);
+    }, [filteredAttendance]);
+
+    // Students with the most recorded absences
+    const frequentAbsences = useMemo(() => {
+        const students = {};
+
+        filteredAttendance.forEach((record) => {
+            if (record.status?.toUpperCase() !== "ABSENT") return;
+
+            const key =
+                record.registrationNumber ||
+                record.studentName ||
+                "Unknown Student";
+
+            if (!students[key]) {
+                students[key] = {
+                    studentName: record.studentName || "Unknown Student",
+                    registrationNumber: record.registrationNumber || "—",
+                    absences: 0,
+                };
+            }
+
+            students[key].absences++;
+        });
+
+        return Object.values(students)
+            .sort((a, b) => b.absences - a.absences)
+            .slice(0, 8);
+    }, [filteredAttendance]);
+
+
     const clearFilters = () => {
         setSearch("");
         setStatusFilter("ALL");
         setAcademicYear("");
         setDateFilter("");
     };
+
+
+    const exportToPDF = () => {
+        const doc = new jsPDF();
+
+        doc.setFontSize(18);
+        doc.setTextColor(101, 13, 39);
+        doc.text("DOMBOTOMBO GOVERNMENT PRIMARY SCHOOL", 14, 18);
+
+        doc.setFontSize(13);
+        doc.setTextColor(60, 60, 60);
+        doc.text("Student Attendance Report", 14, 28);
+
+        doc.setFontSize(9);
+        doc.text(
+            `Generated: ${new Date().toLocaleString()}`,
+            14,
+            36
+        );
+
+        doc.text(
+            `Academic Year: ${academicYear || "All Years"}`,
+            14,
+            42
+        );
+
+        doc.text(
+            `Total Records: ${filteredAttendance.length}`,
+            14,
+            48
+        );
+
+        doc.text(
+            `Attendance Rate: ${statistics.percentage}%`,
+            14,
+            54
+        );
+
+        autoTable(doc, {
+            startY: 62,
+            head: [[
+                "Student",
+                "Registration No.",
+                "Subject",
+                "Date",
+                "Year",
+                "Status",
+            ]],
+            body: filteredAttendance.map((record) => [
+                record.studentName || "Unknown",
+                record.registrationNumber || "—",
+                record.subjectName || "—",
+                record.date || "—",
+                record.academicYear || "—",
+                record.status || "—",
+            ]),
+            styles: {
+                fontSize: 8,
+                cellPadding: 3,
+            },
+            headStyles: {
+                fillColor: [101, 13, 39],
+            },
+            alternateRowStyles: {
+                fillColor: [248, 245, 246],
+            },
+        });
+
+        doc.save(
+            `Dombotombo-Attendance-${new Date().toISOString().slice(0, 10)}.pdf`
+        );
+    };
+
+    const exportToExcel = () => {
+        const reportData = filteredAttendance.map((record, index) => ({
+            "No.": index + 1,
+            "Student Name": record.studentName || "Unknown",
+            "Registration Number": record.registrationNumber || "—",
+            "Subject": record.subjectName || "—",
+            "Attendance Date": record.date || "—",
+            "Academic Year": record.academicYear || "—",
+            "Attendance Status": record.status || "—",
+        }));
+
+        const worksheet = XLSX.utils.json_to_sheet(reportData);
+
+        worksheet["!cols"] = [
+            { wch: 8 },
+            { wch: 28 },
+            { wch: 22 },
+            { wch: 20 },
+            { wch: 18 },
+            { wch: 16 },
+            { wch: 20 },
+        ];
+
+        const workbook = XLSX.utils.book_new();
+
+        XLSX.utils.book_append_sheet(
+            workbook,
+            worksheet,
+            "Attendance Records"
+        );
+
+        const summaryData = [
+            ["DOMBOTOMBO GOVERNMENT PRIMARY SCHOOL"],
+            ["STUDENT ATTENDANCE REPORT"],
+            ["Generated", new Date().toLocaleString()],
+            ["Academic Year", academicYear || "All Years"],
+            ["Total Records", statistics.total],
+            ["Present", statistics.present],
+            ["Absent", statistics.absent],
+            ["Late", statistics.late],
+            ["Excused", statistics.excused],
+            ["Attendance Rate", `${statistics.percentage}%`],
+        ];
+
+        const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
+
+        summarySheet["!cols"] = [
+            { wch: 28 },
+            { wch: 35 },
+        ];
+
+        XLSX.utils.book_append_sheet(
+            workbook,
+            summarySheet,
+            "Summary"
+        );
+
+        XLSX.writeFile(
+            workbook,
+            `Dombotombo-Attendance-${new Date().toISOString().slice(0, 10)}.xlsx`
+        );
+    };
+
 
     const handleLogout = () => {
         localStorage.removeItem("token");
@@ -484,6 +751,280 @@ export default function AdminAttendance() {
                         </div>
                     </div>
 
+
+                    {/* ATTENDANCE ANALYTICS */}
+                    <div className="mb-7 space-y-6">
+
+                        <div>
+                            <h2 className="text-xl font-bold text-gray-900">
+                                Attendance Analytics
+                            </h2>
+                            <p className="text-sm text-gray-500 mt-1">
+                                Analyse attendance patterns, subject performance and student absences.
+                            </p>
+                        </div>
+
+                        {/* Monthly trends */}
+                        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+                            <div className="mb-5">
+                                <h3 className="font-bold text-gray-800">
+                                    Monthly Attendance Trends
+                                </h3>
+                                <p className="text-xs text-gray-400 mt-1">
+                                    Monthly distribution of recorded attendance statuses.
+                                </p>
+                            </div>
+
+                            {monthlyTrends.length === 0 ? (
+                                <div className="py-12 text-center text-sm text-gray-400">
+                                    No monthly attendance data available.
+                                </div>
+                            ) : (
+                                <div className="h-80 w-full">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <LineChart
+                                            data={monthlyTrends}
+                                            margin={{ top: 10, right: 20, left: 0, bottom: 5 }}
+                                        >
+                                            <CartesianGrid strokeDasharray="3 3" stroke="#eeeeee" />
+
+                                            <XAxis
+                                                dataKey="month"
+                                                tick={{ fontSize: 12 }}
+                                            />
+
+                                            <YAxis
+                                                allowDecimals={false}
+                                                tick={{ fontSize: 12 }}
+                                            />
+
+                                            <Tooltip />
+                                            <Legend />
+
+                                            <Line
+                                                type="monotone"
+                                                dataKey="Present"
+                                                stroke="#16a34a"
+                                                strokeWidth={3}
+                                                dot={{ r: 4 }}
+                                            />
+
+                                            <Line
+                                                type="monotone"
+                                                dataKey="Absent"
+                                                stroke="#dc2626"
+                                                strokeWidth={3}
+                                                dot={{ r: 4 }}
+                                            />
+
+                                            <Line
+                                                type="monotone"
+                                                dataKey="Late"
+                                                stroke="#d97706"
+                                                strokeWidth={3}
+                                                dot={{ r: 4 }}
+                                            />
+
+                                            <Line
+                                                type="monotone"
+                                                dataKey="Excused"
+                                                stroke="#2563eb"
+                                                strokeWidth={3}
+                                                dot={{ r: 4 }}
+                                            />
+                                        </LineChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Subject comparison */}
+                        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+                            <div className="mb-5">
+                                <h3 className="font-bold text-gray-800">
+                                    Attendance Performance by Subject
+                                </h3>
+                                <p className="text-xs text-gray-400 mt-1">
+                                    Percentage of records marked Present or Late for each subject.
+                                </p>
+                            </div>
+
+                            {subjectAnalytics.length === 0 ? (
+                                <div className="py-12 text-center text-sm text-gray-400">
+                                    No subject attendance data available.
+                                </div>
+                            ) : (
+                                <div className="h-80 w-full">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart
+                                            data={subjectAnalytics}
+                                            margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
+                                        >
+                                            <CartesianGrid strokeDasharray="3 3" stroke="#eeeeee" />
+
+                                            <XAxis
+                                                dataKey="subject"
+                                                tick={{ fontSize: 11 }}
+                                                interval={0}
+                                            />
+
+                                            <YAxis
+                                                domain={[0, 100]}
+                                                tick={{ fontSize: 12 }}
+                                                unit="%"
+                                            />
+
+                                            <Tooltip
+                                                formatter={(value) => [`${value}%`, "Attendance"]}
+                                            />
+
+                                            <Bar
+                                                dataKey="attendanceRate"
+                                                name="Attendance Rate"
+                                                fill="#650d27"
+                                                radius={[6, 6, 0, 0]}
+                                            />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Frequent absences */}
+                        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                            <div className="p-5 border-b border-gray-100">
+                                <h3 className="font-bold text-gray-800">
+                                    Students with Frequent Absences
+                                </h3>
+                                <p className="text-xs text-gray-400 mt-1">
+                                    Students ranked by the number of recorded ABSENT entries.
+                                </p>
+                            </div>
+
+                            {frequentAbsences.length === 0 ? (
+                                <div className="py-12 text-center">
+                                    <CheckCircle2
+                                        size={35}
+                                        className="mx-auto text-green-500 mb-3"
+                                    />
+                                    <p className="text-sm text-gray-500">
+                                        No recorded absences in the current selection.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[500px] text-left">
+                                        <thead className="bg-gray-50">
+                                            <tr className="text-xs uppercase tracking-wide text-gray-500">
+                                                <th className="px-5 py-4 font-semibold">Rank</th>
+                                                <th className="px-5 py-4 font-semibold">Student</th>
+                                                <th className="px-5 py-4 font-semibold">
+                                                    Registration Number
+                                                </th>
+                                                <th className="px-5 py-4 font-semibold">
+                                                    Absence Records
+                                                </th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody className="divide-y divide-gray-100">
+                                            {frequentAbsences.map((student, index) => (
+                                                <tr
+                                                    key={student.registrationNumber}
+                                                    className="hover:bg-gray-50"
+                                                >
+                                                    <td className="px-5 py-4 text-sm font-semibold text-gray-500">
+                                                        #{index + 1}
+                                                    </td>
+
+                                                    <td className="px-5 py-4 text-sm font-semibold text-gray-800">
+                                                        {student.studentName}
+                                                    </td>
+
+                                                    <td className="px-5 py-4 text-sm text-gray-600">
+                                                        {student.registrationNumber}
+                                                    </td>
+
+                                                    <td className="px-5 py-4">
+                                                        <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-red-100 text-red-700 text-xs font-bold">
+                                                            {student.absences}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Subject performance details */}
+                        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                            <div className="p-5 border-b border-gray-100">
+                                <h3 className="font-bold text-gray-800">
+                                    Subject Attendance Breakdown
+                                </h3>
+                                <p className="text-xs text-gray-400 mt-1">
+                                    Detailed attendance statistics for each subject.
+                                </p>
+                            </div>
+
+                            {subjectAnalytics.length === 0 ? (
+                                <div className="py-12 text-center text-sm text-gray-400">
+                                    No subject statistics available.
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[650px] text-left">
+                                        <thead className="bg-gray-50">
+                                            <tr className="text-xs uppercase tracking-wide text-gray-500">
+                                                <th className="px-5 py-4 font-semibold">Subject</th>
+                                                <th className="px-5 py-4 font-semibold">Total</th>
+                                                <th className="px-5 py-4 font-semibold">Present</th>
+                                                <th className="px-5 py-4 font-semibold">Absent</th>
+                                                <th className="px-5 py-4 font-semibold">Late</th>
+                                                <th className="px-5 py-4 font-semibold">Rate</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody className="divide-y divide-gray-100">
+                                            {subjectAnalytics.map((subject) => (
+                                                <tr key={subject.subject} className="hover:bg-gray-50">
+                                                    <td className="px-5 py-4 text-sm font-semibold text-gray-800">
+                                                        {subject.subject}
+                                                    </td>
+
+                                                    <td className="px-5 py-4 text-sm text-gray-600">
+                                                        {subject.total}
+                                                    </td>
+
+                                                    <td className="px-5 py-4 text-sm text-green-700 font-semibold">
+                                                        {subject.present}
+                                                    </td>
+
+                                                    <td className="px-5 py-4 text-sm text-red-700 font-semibold">
+                                                        {subject.absent}
+                                                    </td>
+
+                                                    <td className="px-5 py-4 text-sm text-amber-700 font-semibold">
+                                                        {subject.late}
+                                                    </td>
+
+                                                    <td className="px-5 py-4">
+                                                        <span className="text-sm font-bold text-[#650d27]">
+                                                            {subject.attendanceRate}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+
                     {/* Filters */}
                     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-6">
                         <div className="flex items-center gap-2 mb-5">
@@ -599,9 +1140,30 @@ export default function AdminAttendance() {
                                 </p>
                             </div>
 
-                            <div className="text-xs text-gray-400">
-                                Academic Year {academicYear || "All Years"}
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div className="text-xs text-gray-400 mr-2">
+                                    Academic Year {academicYear || "All Years"}
+                                </div>
+
+                                <button
+                                    onClick={exportToPDF}
+                                    disabled={filteredAttendance.length === 0}
+                                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 text-sm font-semibold"
+                                >
+                                    <FileText size={16} />
+                                    Export PDF
+                                </button>
+
+                                <button
+                                    onClick={exportToExcel}
+                                    disabled={filteredAttendance.length === 0}
+                                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-green-50 text-green-700 hover:bg-green-100 disabled:opacity-40 text-sm font-semibold"
+                                >
+                                    <FileSpreadsheet size={16} />
+                                    Export Excel
+                                </button>
                             </div>
+
                         </div>
 
                         {loading ? (

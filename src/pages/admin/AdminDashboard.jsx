@@ -1,7 +1,7 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
-
+import { getAllAttendance } from "../../services/attendanceService";
 import {
     School,
     LayoutDashboard,
@@ -59,22 +59,23 @@ const cardClass =
 
 export default function AdminDashboard() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
-
     const [dashboard, setDashboard] = useState({
         students: [],
         teachers: [],
         lectures: [],
         principals: [],
+        attendance: [],
     });
-
-    const [loading, setLoading] = useState(true);
-
+    
     const [errors, setErrors] = useState({
         students: "",
         teachers: "",
         lectures: "",
         principals: "",
+        attendance: "",
     });
+
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         let isMounted = true;
@@ -87,6 +88,7 @@ export default function AdminDashboard() {
                 getAdminTeachers(),
                 getAdminLectures(),
                 getAdminPrincipals(),
+                getAllAttendance(),
             ]);
 
             if (!isMounted) return;
@@ -96,6 +98,7 @@ export default function AdminDashboard() {
                 "teachers",
                 "lectures",
                 "principals",
+                "attendance",
             ];
 
             const newDashboard = {};
@@ -105,12 +108,17 @@ export default function AdminDashboard() {
                 const key = keys[index];
 
                 if (result.status === "fulfilled") {
-                    newDashboard[key] = result.value;
+                    newDashboard[key] = Array.isArray(result.value)
+                        ? result.value
+                        : [];
+
                     newErrors[key] = "";
                 } else {
                     newDashboard[key] = [];
                     newErrors[key] =
-                        result.reason?.message || "Unable to load data.";
+                        result.reason?.response?.data?.message ||
+                        result.reason?.message ||
+                        "Unable to load data.";
                 }
             });
 
@@ -127,6 +135,83 @@ export default function AdminDashboard() {
     }, []);
 
     const principal = dashboard.principals[0];
+
+    const attendanceStatistics = useMemo(() => {
+        const records = dashboard.attendance;
+
+        const total = records.length;
+
+        const present = records.filter(
+            (record) => record.status === "PRESENT"
+        ).length;
+
+        const absent = records.filter(
+            (record) => record.status === "ABSENT"
+        ).length;
+
+        const late = records.filter(
+            (record) => record.status === "LATE"
+        ).length;
+
+        const excused = records.filter(
+            (record) => record.status === "EXCUSED"
+        ).length;
+
+        const percentage = total > 0
+            ? ((present + late) / total) * 100
+            : 0;
+
+        return {
+            total,
+            present,
+            absent,
+            late,
+            excused,
+            percentage: percentage.toFixed(1),
+        };
+    }, [dashboard.attendance]);
+
+    const weeklyAttendanceData = useMemo(() => {
+        const today = new Date();
+
+        const days = [];
+
+        for (let i = 6; i >= 0; i--) {
+            const date = new Date(today);
+            date.setDate(today.getDate() - i);
+
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, "0");
+            const day = String(date.getDate()).padStart(2, "0");
+
+            const dateKey = `${year}-${month}-${day}`;
+
+            const records = dashboard.attendance.filter(
+                (record) => record.date === dateKey
+            );
+
+            days.push({
+                date: dateKey,
+                day: date.toLocaleDateString("en-US", {
+                    weekday: "short",
+                }),
+                present: records.filter(
+                    (record) => record.status === "PRESENT"
+                ).length,
+                absent: records.filter(
+                    (record) => record.status === "ABSENT"
+                ).length,
+                late: records.filter(
+                    (record) => record.status === "LATE"
+                ).length,
+                excused: records.filter(
+                    (record) => record.status === "EXCUSED"
+                ).length,
+            });
+        }
+
+        return days;
+    }, [dashboard.attendance]);
 
     const principalName = principal
         ? `${principal.firstName || ""} ${principal.lastName || ""}`.trim()
@@ -161,9 +246,9 @@ export default function AdminDashboard() {
             color: "bg-[#f7e9ed] text-[#650d27]",
         },
         {
-            title: "Attendance Overview",
-            value: "—",
-            error: "Attendance statistics are not connected yet.",
+            title: "Attendance Rate",
+            value: `${attendanceStatistics.percentage}%`,
+            error: errors.attendance,
             icon: TrendingUp,
             color: "bg-[#e8f4ed] text-[#368357]",
         },
@@ -582,25 +667,193 @@ export default function AdminDashboard() {
                                 </h3>
 
                                 <p className="mt-1 text-xs text-gray-500">
-                                    Attendance statistics
+                                    Recorded attendance over the last seven days
                                 </p>
                             </div>
 
-                            <div className="flex h-72 flex-col items-center justify-center text-center">
-                                <div className="grid h-14 w-14 place-items-center rounded-xl bg-[#f7e9ed] text-[#790d29]">
-                                    <CalendarCheck size={26} />
+                            <div className="h-72">
+                                {loading ? (
+                                    <div className="flex h-full items-center justify-center text-sm text-gray-400">
+                                        Loading attendance data...
+                                    </div>
+                                ) : errors.attendance ? (
+                                    <div className="flex h-full flex-col items-center justify-center text-center">
+                                        <CalendarCheck
+                                            size={32}
+                                            className="mb-3 text-gray-300"
+                                        />
+
+                                        <p className="text-sm font-semibold text-gray-600">
+                                            Attendance data unavailable
+                                        </p>
+
+                                        <p className="mt-1 text-xs text-gray-400">
+                                            {errors.attendance}
+                                        </p>
+                                    </div>
+                                ) : dashboard.attendance.length === 0 ? (
+                                    <div className="flex h-full items-center justify-center text-sm text-gray-400">
+                                        No attendance records found.
+                                    </div>
+                                ) : (
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <AreaChart
+                                            data={weeklyAttendanceData}
+                                            margin={{
+                                                top: 8,
+                                                right: 8,
+                                                left: -18,
+                                                bottom: 0,
+                                            }}
+                                        >
+                                            <defs>
+                                                <linearGradient
+                                                    id="weeklyPresent"
+                                                    x1="0"
+                                                    y1="0"
+                                                    x2="0"
+                                                    y2="1"
+                                                >
+                                                    <stop
+                                                        offset="0%"
+                                                        stopColor="#368357"
+                                                        stopOpacity={0.25}
+                                                    />
+                                                    <stop
+                                                        offset="95%"
+                                                        stopColor="#368357"
+                                                        stopOpacity={0}
+                                                    />
+                                                </linearGradient>
+
+                                                <linearGradient
+                                                    id="weeklyAbsent"
+                                                    x1="0"
+                                                    y1="0"
+                                                    x2="0"
+                                                    y2="1"
+                                                >
+                                                    <stop
+                                                        offset="0%"
+                                                        stopColor="#dc5656"
+                                                        stopOpacity={0.2}
+                                                    />
+                                                    <stop
+                                                        offset="95%"
+                                                        stopColor="#dc5656"
+                                                        stopOpacity={0}
+                                                    />
+                                                </linearGradient>
+                                            </defs>
+
+                                            <CartesianGrid
+                                                stroke="#eee9eb"
+                                                strokeDasharray="3 3"
+                                                vertical={false}
+                                            />
+
+                                            <XAxis
+                                                dataKey="day"
+                                                axisLine={false}
+                                                tickLine={false}
+                                                tick={{
+                                                    fill: "#89828a",
+                                                    fontSize: 11,
+                                                }}
+                                                dy={8}
+                                            />
+
+                                            <YAxis
+                                                allowDecimals={false}
+                                                axisLine={false}
+                                                tickLine={false}
+                                                tick={{
+                                                    fill: "#89828a",
+                                                    fontSize: 11,
+                                                }}
+                                            />
+
+                                            <Tooltip
+                                                contentStyle={{
+                                                    borderRadius: 10,
+                                                    border: "1px solid #eee9eb",
+                                                    boxShadow:
+                                                        "0 8px 24px rgba(40, 20, 28, 0.08)",
+                                                    fontSize: 12,
+                                                }}
+                                            />
+
+                                            <Area
+                                                type="monotone"
+                                                dataKey="present"
+                                                name="Present"
+                                                stroke="#368357"
+                                                strokeWidth={2.5}
+                                                fill="url(#weeklyPresent)"
+                                            />
+
+                                            <Area
+                                                type="monotone"
+                                                dataKey="absent"
+                                                name="Absent"
+                                                stroke="#dc5656"
+                                                strokeWidth={2.5}
+                                                fill="url(#weeklyAbsent)"
+                                            />
+
+                                            <Area
+                                                type="monotone"
+                                                dataKey="late"
+                                                name="Late"
+                                                stroke="#d5ad55"
+                                                strokeWidth={2}
+                                                fill="transparent"
+                                            />
+
+                                            <Area
+                                                type="monotone"
+                                                dataKey="excused"
+                                                name="Excused"
+                                                stroke="#6485bd"
+                                                strokeWidth={2}
+                                                fill="transparent"
+                                            />
+                                        </AreaChart>
+                                    </ResponsiveContainer>
+                                )}
+                            </div>
+
+                            {!loading && !errors.attendance && (
+                                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#eee9eb] pt-4 sm:grid-cols-4">
+                                    <div>
+                                        <p className="text-xs text-gray-500">Present</p>
+                                        <p className="mt-1 text-lg font-extrabold text-[#368357]">
+                                            {attendanceStatistics.present}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-xs text-gray-500">Absent</p>
+                                        <p className="mt-1 text-lg font-extrabold text-red-600">
+                                            {attendanceStatistics.absent}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-xs text-gray-500">Late</p>
+                                        <p className="mt-1 text-lg font-extrabold text-[#b38a2e]">
+                                            {attendanceStatistics.late}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-xs text-gray-500">Excused</p>
+                                        <p className="mt-1 text-lg font-extrabold text-blue-600">
+                                            {attendanceStatistics.excused}
+                                        </p>
+                                    </div>
                                 </div>
-
-                                <p className="mt-4 text-sm font-bold text-gray-700">
-                                    Attendance data not connected
-                                </p>
-
-                                <p className="mt-2 max-w-xs text-xs leading-5 text-gray-400">
-                                    Weekly present and absent statistics will
-                                    appear here once the attendance data is
-                                    integrated.
-                                </p>
-                            </div>
+                            )}
                         </div>
                     </section>
 
