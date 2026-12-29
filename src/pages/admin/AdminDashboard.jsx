@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
+import { getPublishedAnnouncements } from "../../services/announcementService";
 import { getAllAttendance } from "../../services/attendanceService";
 import {
     School,
@@ -65,6 +66,7 @@ export default function AdminDashboard() {
         lectures: [],
         principals: [],
         attendance: [],
+        announcements: [],
     });
     
     const [errors, setErrors] = useState({
@@ -73,6 +75,7 @@ export default function AdminDashboard() {
         lectures: "",
         principals: "",
         attendance: "",
+        announcements: "",
     });
 
     const [loading, setLoading] = useState(true);
@@ -89,6 +92,7 @@ export default function AdminDashboard() {
                 getAdminLectures(),
                 getAdminPrincipals(),
                 getAllAttendance(),
+                getPublishedAnnouncements(),
             ]);
 
             if (!isMounted) return;
@@ -99,6 +103,7 @@ export default function AdminDashboard() {
                 "lectures",
                 "principals",
                 "attendance",
+                "announcements",
             ];
 
             const newDashboard = {};
@@ -212,6 +217,22 @@ export default function AdminDashboard() {
 
         return days;
     }, [dashboard.attendance]);
+
+    const latestAnnouncements = useMemo(() => {
+        return [...dashboard.announcements]
+            .sort((a, b) => {
+                const dateA = new Date(
+                    a.publishedAt || a.createdAt || 0
+                ).getTime();
+
+                const dateB = new Date(
+                    b.publishedAt || b.createdAt || 0
+                ).getTime();
+
+                return dateB - dateA;
+            })
+            .slice(0, 3);
+    }, [dashboard.announcements]);
 
     const principalName = principal
         ? `${principal.firstName || ""} ${principal.lastName || ""}`.trim()
@@ -892,46 +913,101 @@ export default function AdminDashboard() {
 
                         {/* Announcements */}
                         <div className={`${cardClass} p-5 md:p-6`}>
-                            <div className="mb-6">
-                                <h3 className="text-base font-extrabold text-gray-800">
-                                    School Announcements
-                                </h3>
+                            <div className="mb-6 flex items-center justify-between">
+                                <div>
+                                    <h3 className="text-base font-extrabold text-gray-800">
+                                        School Announcements
+                                    </h3>
 
-                                <p className="mt-1 text-xs text-gray-500">
-                                    Notices and important school information
-                                </p>
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        Latest published school notices
+                                    </p>
+                                </div>
+
+                                <NavLink
+                                    to="/admin/announcements"
+                                    className="text-xs font-bold text-[#790d29] transition hover:text-[#a52a4d]"
+                                >
+                                    View all
+                                </NavLink>
                             </div>
 
-                            <div className="rounded-xl border border-[#f0dfb4] bg-[#fbf6e9] p-4">
-                                <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#9b741e]">
-                                    School Information
-                                </p>
+                            {loading ? (
+                                <div className="flex min-h-48 items-center justify-center text-sm text-gray-400">
+                                    Loading announcements...
+                                </div>
+                            ) : errors.announcements ? (
+                                <div className="flex min-h-48 flex-col items-center justify-center text-center">
+                                    <Bell size={30} className="mb-3 text-gray-300" />
 
-                                <h4 className="mt-2 text-sm font-bold text-gray-800">
-                                    Welcome to the Admin Portal
-                                </h4>
+                                    <p className="text-sm font-semibold text-gray-600">
+                                        Announcements unavailable
+                                    </p>
 
-                                <p className="mt-2 text-xs leading-6 text-gray-600">
-                                    Use the administration menu to manage the
-                                    school's academic and operational records.
-                                </p>
-                            </div>
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        {errors.announcements}
+                                    </p>
+                                </div>
+                            ) : latestAnnouncements.length === 0 ? (
+                                <div className="flex min-h-48 flex-col items-center justify-center text-center">
+                                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-[#f7e9ed] text-[#790d29]">
+                                        <Bell size={22} />
+                                    </div>
 
-                            <div className="mt-4 rounded-xl border border-[#eee9eb] bg-[#fcfbfc] p-4">
-                                <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-gray-400">
-                                    Announcements
-                                </p>
+                                    <p className="mt-4 text-sm font-bold text-gray-700">
+                                        No published announcements
+                                    </p>
 
-                                <p className="mt-2 text-sm font-bold text-gray-800">
-                                    Announcement integration pending
-                                </p>
+                                    <p className="mt-2 max-w-xs text-xs leading-5 text-gray-400">
+                                        Published school notices will appear here.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {latestAnnouncements.map((announcement) => (
+                                        <div
+                                            key={announcement.id}
+                                            className="rounded-xl border border-[#eee9eb] bg-[#fcfbfc] p-4 transition hover:border-[#e3c5cf]"
+                                        >
+                                            <div className="flex items-start gap-3">
+                                                <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#f7e9ed] text-[#790d29]">
+                                                    <Bell size={17} />
+                                                </div>
 
-                                <p className="mt-2 text-xs leading-6 text-gray-500">
-                                    Published school announcements will be
-                                    displayed here once the announcements
-                                    backend is connected.
-                                </p>
-                            </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <h4 className="text-sm font-bold text-gray-800">
+                                                        {announcement.title}
+                                                    </h4>
+
+                                                    <p className="mt-1 text-xs leading-5 text-gray-500">
+                                                        {announcement.content}
+                                                    </p>
+
+                                                    <p className="mt-3 text-[10px] font-semibold text-gray-400">
+                                                        {announcement.publishedAt
+                                                            ? new Date(
+                                                                announcement.publishedAt
+                                                            ).toLocaleDateString()
+                                                            : announcement.createdAt
+                                                            ? new Date(
+                                                                announcement.createdAt
+                                                            ).toLocaleDateString()
+                                                            : "Publication date unavailable"}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            <NavLink
+                                to="/admin/announcements"
+                                className="mt-5 flex items-center justify-center gap-2 rounded-lg border border-[#eee9eb] px-4 py-3 text-xs font-bold text-[#650d27] transition hover:bg-[#f7e9ed]"
+                            >
+                                Manage Announcements
+                                <ChevronRight size={15} />
+                            </NavLink>
                         </div>
                     </section>
 
