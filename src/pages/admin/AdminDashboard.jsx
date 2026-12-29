@@ -4,6 +4,8 @@ import { NavLink } from "react-router-dom";
 import { getPublishedAnnouncements } from "../../services/announcementService";
 import { getAllAttendance } from "../../services/attendanceService";
 import { getPublishedEvents } from "../../services/eventService";
+import { getActivityLogs } from "../../services/activityLogService";
+import { getAllInvoices, getAllPayments } from "../../services/financeService";
 import {
     School,
     LayoutDashboard,
@@ -59,8 +61,39 @@ const navigation = [
 const cardClass =
     "rounded-xl border border-[#eee9eb] bg-white shadow-sm transition-shadow hover:shadow-md";
 
+const notificationStorageKey = () => {
+    try {
+        const user = JSON.parse(localStorage.getItem("user") || "{}");
+        const identity = user.id ?? user.userId ?? user.email ?? user.username ?? "principal";
+        return `admin-read-notifications-${identity}`;
+    } catch {
+        return "admin-read-notifications-principal";
+    }
+};
+
+const numericAmount = (value) => {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? amount : 0;
+};
+
+const formatMoney = (amount, currency) =>
+    `${currency} ${numericAmount(amount).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+
 export default function AdminDashboard() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [notificationsOpen, setNotificationsOpen] = useState(false);
+    const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+    const [readNotificationIds, setReadNotificationIds] = useState(() => {
+        try {
+            const stored = JSON.parse(localStorage.getItem(notificationStorageKey()) || "[]");
+            return Array.isArray(stored) ? stored : [];
+        } catch {
+            return [];
+        }
+    });
     const [dashboard, setDashboard] = useState({
         students: [],
         teachers: [],
@@ -69,6 +102,9 @@ export default function AdminDashboard() {
         attendance: [],
         announcements: [],
         events: [],
+        activityLogs: [],
+        invoices: [],
+        payments: [],
     });
     
     const [errors, setErrors] = useState({
@@ -79,6 +115,9 @@ export default function AdminDashboard() {
         attendance: "",
         announcements: "",
         events: "",
+        activityLogs: "",
+        invoices: "",
+        payments: "",
     });
 
     const [loading, setLoading] = useState(true);
@@ -97,6 +136,9 @@ export default function AdminDashboard() {
                 getAllAttendance(),
                 getPublishedAnnouncements(),
                 getPublishedEvents(),
+                getActivityLogs(),
+                getAllInvoices(),
+                getAllPayments(),
             ]);
 
             if (!isMounted) return;
@@ -109,6 +151,9 @@ export default function AdminDashboard() {
                 "attendance",
                 "announcements",
                 "events",
+                "activityLogs",
+                "invoices",
+                "payments",
             ];
 
             const newDashboard = {};
@@ -118,8 +163,9 @@ export default function AdminDashboard() {
                 const key = keys[index];
 
                 if (result.status === "fulfilled") {
-                    newDashboard[key] = Array.isArray(result.value)
-                        ? result.value
+                    const responseData = result.value?.data ?? result.value;
+                    newDashboard[key] = Array.isArray(responseData)
+                        ? responseData
                         : [];
 
                     newErrors[key] = "";
@@ -259,6 +305,98 @@ export default function AdminDashboard() {
             )
             .slice(0, 3);
     }, [dashboard.events]);
+
+    const notificationItems = useMemo(() => [
+        ...latestAnnouncements.map((announcement) => ({
+            id: `announcement-${announcement.id ?? announcement.title}`,
+            type: "announcement",
+            title: announcement.title || "School announcement",
+            date: announcement.publishedAt || announcement.createdAt,
+            path: "/admin/announcements",
+        })),
+        ...upcomingEvents.map((event) => ({
+            id: `event-${event.id ?? event.title}`,
+            type: "event",
+            title: event.title || "Upcoming school event",
+            date: event.startDateTime,
+            path: "/admin/events",
+        })),
+    ], [latestAnnouncements, upcomingEvents]);
+
+    const unreadNotificationCount = notificationItems.filter(
+        (item) => !readNotificationIds.includes(item.id)
+    ).length;
+
+    useEffect(() => {
+        if (!notificationsOpen || loading || notificationItems.length === 0) return;
+
+        setReadNotificationIds((current) => [
+            ...new Set([...current, ...notificationItems.map((item) => item.id)]),
+        ]);
+    }, [notificationsOpen, loading, notificationItems]);
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(
+                notificationStorageKey(),
+                JSON.stringify(readNotificationIds)
+            );
+        } catch {
+            // Notification read state remains available for this page session.
+        }
+    }, [readNotificationIds]);
+
+    const feeSummary = useMemo(() => {
+        const grouped = new Map();
+
+        dashboard.invoices.forEach((invoice) => {
+            const currency = String(
+                invoice.currency || invoice.currencyCode || invoice.feeCurrency || "USD"
+            ).toUpperCase();
+            const total = numericAmount(
+                invoice.totalAmount ?? invoice.total ?? invoice.amountDue ?? invoice.invoiceTotal
+            );
+            const paid = numericAmount(
+                invoice.amountPaid ?? invoice.paidAmount ?? invoice.totalPaid
+            );
+            const balance = invoice.balance != null
+                ? numericAmount(invoice.balance)
+                : Math.max(total - paid, 0);
+
+            if (!grouped.has(currency)) {
+                grouped.set(currency, { currency, invoiced: 0, collected: 0, outstanding: 0 });
+            }
+
+            const summary = grouped.get(currency);
+            summary.invoiced += total;
+            summary.collected += paid;
+            summary.outstanding += balance;
+        });
+
+        return [...grouped.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+    }, [dashboard.invoices]);
+
+    const unpaidInvoiceCount = dashboard.invoices.filter((invoice) => {
+        const status = String(invoice.status || "").toUpperCase();
+        const balance = invoice.balance != null
+            ? numericAmount(invoice.balance)
+            : Math.max(
+                numericAmount(invoice.totalAmount ?? invoice.total ?? invoice.amountDue) -
+                numericAmount(invoice.amountPaid ?? invoice.paidAmount ?? invoice.totalPaid),
+                0
+            );
+        return status !== "PAID" && balance > 0;
+    }).length;
+
+    const recentActivities = useMemo(() => {
+        return [...dashboard.activityLogs]
+            .sort(
+                (a, b) =>
+                    new Date(b.createdAt).getTime() -
+                    new Date(a.createdAt).getTime()
+            )
+            .slice(0, 8);
+    }, [dashboard.activityLogs]);
 
     const principalName = principal
         ? `${principal.firstName || ""} ${principal.lastName || ""}`.trim()
@@ -448,7 +586,6 @@ export default function AdminDashboard() {
                             <h2 className="text-lg font-extrabold tracking-tight text-[#650d27]">
                                 Admin Dashboard
                             </h2>
-
                             <p className="mt-0.5 hidden text-xs text-gray-500 sm:block">
                                 School administration overview
                             </p>
@@ -466,33 +603,163 @@ export default function AdminDashboard() {
                             />
                         </div>
 
-                        <button
-                            type="button"
-                            aria-label="Notifications"
-                            className="relative rounded-full p-2 text-gray-500 transition hover:bg-[#f7edf0] hover:text-[#650d27]"
-                        >
-                            <Bell size={21} />
-                        </button>
+                        {/* Notifications dropdown */}
+                        <div className="relative">
+                            <button
+                                type="button"
+                                aria-label="Notifications"
+                                aria-expanded={notificationsOpen}
+                                onClick={() => {
+                                    setNotificationsOpen((open) => !open);
+                                    setAccountMenuOpen(false);
+                                }}
+                                className={`relative rounded-full p-2 transition ${
+                                    notificationsOpen
+                                        ? "bg-[#f7edf0] text-[#650d27]"
+                                        : "text-gray-500 hover:bg-[#f7edf0] hover:text-[#650d27]"
+                                }`}
+                            >
+                                <Bell size={21} />
+                                {unreadNotificationCount > 0 && (
+                                    <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[9px] font-bold text-white">
+                                        {unreadNotificationCount}
+                                    </span>
+                                )}
+                            </button>
 
-                        <div className="flex items-center gap-2.5 border-l border-gray-100 pl-3 md:pl-5">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#790d29] text-sm font-bold text-white shadow-sm">
-                                {firstInitial}
-                            </div>
+                            {notificationsOpen && (
+                                <div className="absolute right-0 top-full z-50 mt-3 w-[320px] overflow-hidden rounded-xl border border-[#eee9eb] bg-white shadow-xl sm:w-[370px]">
+                                    <div className="flex items-center justify-between border-b border-[#eee9eb] px-5 py-4">
+                                        <div>
+                                            <h3 className="text-sm font-extrabold text-gray-800">Notifications</h3>
+                                            <p className="mt-1 text-xs text-gray-500">
+                                                {unreadNotificationCount === 0
+                                                    ? "You're all caught up"
+                                                    : `${unreadNotificationCount} unread notification${unreadNotificationCount === 1 ? "" : "s"}`}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setNotificationsOpen(false)}
+                                            aria-label="Close notifications"
+                                            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                        >
+                                            <X size={17} />
+                                        </button>
+                                    </div>
 
-                            <div className="hidden sm:block">
-                                <p className="text-sm font-bold text-gray-800">
-                                    {loading ? "Loading..." : displayName}
-                                </p>
+                                    <div className="max-h-96 overflow-y-auto">
+                                        {loading ? (
+                                            <div className="px-5 py-10 text-center text-sm text-gray-400">
+                                                Loading notifications...
+                                            </div>
+                                        ) : notificationItems.length === 0 ? (
+                                            <div className="px-5 py-10 text-center">
+                                                <Bell size={28} className="mx-auto mb-3 text-gray-300" />
+                                                <p className="text-sm font-semibold text-gray-600">No notifications</p>
+                                                <p className="mt-1 text-xs text-gray-400">New school updates will appear here.</p>
+                                            </div>
+                                        ) : (
+                                            notificationItems.map((item) => (
+                                                <NavLink
+                                                    key={item.id}
+                                                    to={item.path}
+                                                    onClick={() => setNotificationsOpen(false)}
+                                                    className="flex gap-3 border-b border-[#f1edef] px-5 py-4 transition hover:bg-[#fcf8fa]"
+                                                >
+                                                    <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
+                                                        item.type === "announcement"
+                                                            ? "bg-[#f7e9ed] text-[#790d29]"
+                                                            : "bg-[#fbf3df] text-[#a77a1d]"
+                                                    }`}>
+                                                        {item.type === "announcement"
+                                                            ? <Bell size={16} />
+                                                            : <CalendarCheck size={16} />}
+                                                    </div>
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <p className="text-xs font-bold text-gray-800">
+                                                                {item.type === "announcement" ? "New announcement" : "Upcoming school event"}
+                                                            </p>
+                                                            {readNotificationIds.includes(item.id) ? (
+                                                                <span className="text-[9px] font-semibold uppercase tracking-wide text-gray-400">Read</span>
+                                                            ) : (
+                                                                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[9px] font-bold text-red-600">New</span>
+                                                            )}
+                                                        </div>
+                                                        <p className="mt-1 text-sm text-gray-600">{item.title}</p>
+                                                        <p className="mt-1 text-[10px] text-gray-400">
+                                                            {item.date ? new Date(item.date).toLocaleString() : "School update"}
+                                                        </p>
+                                                    </div>
+                                                </NavLink>
+                                            ))
+                                        )}
+                                    </div>
 
-                                <p className="text-xs text-gray-500">
-                                    School Principal
-                                </p>
-                            </div>
+                                    <div className="border-t border-[#eee9eb] px-5 py-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => setNotificationsOpen(false)}
+                                            className="w-full text-center text-xs font-bold text-[#790d29] hover:text-[#a52a4d]"
+                                        >Close notifications</button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
 
-                            <ChevronDown
-                                size={17}
-                                className="hidden text-gray-400 sm:block"
-                            />
+                        {/* Principal account dropdown */}
+                        <div className="relative border-l border-gray-100 pl-3 md:pl-5">
+                            <button
+                                type="button"
+                                aria-label="Principal account menu"
+                                aria-expanded={accountMenuOpen}
+                                onClick={() => {
+                                    setAccountMenuOpen((open) => !open);
+                                    setNotificationsOpen(false);
+                                }}
+                                className="flex items-center gap-2.5 rounded-xl p-1.5 transition hover:bg-gray-50"
+                            >
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#790d29] text-sm font-bold text-white shadow-sm">
+                                    {firstInitial}
+                                </div>
+                                <div className="hidden text-left sm:block">
+                                    <p className="text-sm font-bold text-gray-800">{loading ? "Loading..." : displayName}</p>
+                                    <p className="text-xs text-gray-500">School Principal</p>
+                                </div>
+                                <ChevronDown
+                                    size={17}
+                                    className={`hidden text-gray-400 transition-transform sm:block ${accountMenuOpen ? "rotate-180" : ""}`}
+                                />
+                            </button>
+
+                            {accountMenuOpen && (
+                                <div className="absolute right-0 top-full z-50 mt-3 w-64 overflow-hidden rounded-xl border border-[#eee9eb] bg-white shadow-xl">
+                                    <div className="border-b border-[#eee9eb] bg-[#fcf8fa] px-4 py-4">
+                                        <p className="text-sm font-bold text-gray-800">{displayName}</p>
+                                        <p className="mt-1 text-xs text-gray-500">School Principal</p>
+                                    </div>
+                                    <div className="p-2">
+                                        <NavLink
+                                            to="/admin/settings"
+                                            onClick={() => setAccountMenuOpen(false)}
+                                            className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-700 transition hover:bg-[#f7e9ed] hover:text-[#790d29]"
+                                        >
+                                            <Settings size={18} /> Account Settings
+                                        </NavLink>
+                                        <NavLink
+                                            to="/login"
+                                            onClick={() => {
+                                                setAccountMenuOpen(false);
+                                                signOut();
+                                            }}
+                                            className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-red-600 transition hover:bg-red-50"
+                                        >
+                                            <LogOut size={18} /> Sign Out
+                                        </NavLink>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </header>
@@ -578,6 +845,81 @@ export default function AdminDashboard() {
                                 </div>
                             );
                         })}
+                    </section>
+
+                    {/* School Fees Overview */}
+                    <section className={`${cardClass} p-5 md:p-6`}>
+                        <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                            <div>
+                                <h3 className="text-base font-extrabold text-gray-800">School Fees Overview</h3>
+                                <p className="mt-1 text-xs text-gray-500">Invoice balances and recorded payments across all students</p>
+                            </div>
+                            <NavLink
+                                to="/admin/fees"
+                                className="inline-flex items-center justify-center gap-2 self-start rounded-lg bg-[#650d27] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#790d29] sm:self-auto"
+                            >
+                                <Wallet size={15} /> Manage Fees <ChevronRight size={15} />
+                            </NavLink>
+                        </div>
+
+                        {(errors.invoices || errors.payments) && (
+                            <div className="mb-4 rounded-lg border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
+                                {errors.invoices && <p>Invoices: {errors.invoices}</p>}
+                                {errors.payments && <p>Payments: {errors.payments}</p>}
+                            </div>
+                        )}
+
+                        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <div className="rounded-xl bg-[#f8f5f6] p-4">
+                                <p className="text-xs font-semibold text-gray-500">Total Invoices</p>
+                                <p className="mt-2 text-2xl font-extrabold text-[#650d27]">{loading ? "..." : errors.invoices ? "—" : dashboard.invoices.length}</p>
+                            </div>
+                            <div className="rounded-xl bg-[#f4f8f5] p-4">
+                                <p className="text-xs font-semibold text-gray-500">Payments Recorded</p>
+                                <p className="mt-2 text-2xl font-extrabold text-[#368357]">{loading ? "..." : errors.payments ? "—" : dashboard.payments.length}</p>
+                            </div>
+                            <div className="rounded-xl bg-[#fbf7ed] p-4">
+                                <p className="text-xs font-semibold text-gray-500">Outstanding Invoices</p>
+                                <p className="mt-2 text-2xl font-extrabold text-[#a77a1d]">{loading ? "..." : errors.invoices ? "—" : unpaidInvoiceCount}</p>
+                            </div>
+                        </div>
+
+                        {loading ? (
+                            <div className="py-6 text-center text-sm text-gray-400">Loading fee information...</div>
+                        ) : errors.invoices ? (
+                            <div className="py-5 text-center text-sm text-gray-500">Invoice totals are currently unavailable.</div>
+                        ) : feeSummary.length === 0 ? (
+                            <div className="rounded-xl border border-dashed border-[#e8dfe3] px-4 py-7 text-center">
+                                <Wallet size={28} className="mx-auto mb-2 text-gray-300" />
+                                <p className="text-sm font-semibold text-gray-600">No invoices recorded yet</p>
+                                <p className="mt-1 text-xs text-gray-400">Create student invoices to see fee totals here.</p>
+                            </div>
+                        ) : (
+                            <div className="space-y-3">
+                                {feeSummary.map((summary) => (
+                                    <div key={summary.currency} className="rounded-xl border border-[#eee9eb] p-4">
+                                        <div className="mb-3 flex items-center justify-between">
+                                            <p className="text-sm font-extrabold text-gray-800">{summary.currency}</p>
+                                            <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Invoice totals</span>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                            <div>
+                                                <p className="text-[11px] text-gray-500">Invoiced</p>
+                                                <p className="mt-1 text-sm font-bold text-gray-800">{formatMoney(summary.invoiced, summary.currency)}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[11px] text-gray-500">Collected</p>
+                                                <p className="mt-1 text-sm font-bold text-[#368357]">{formatMoney(summary.collected, summary.currency)}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[11px] text-gray-500">Outstanding</p>
+                                                <p className="mt-1 text-sm font-bold text-[#a77a1d]">{formatMoney(summary.outstanding, summary.currency)}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </section>
 
                     {/* Charts */}
@@ -905,7 +1247,7 @@ export default function AdminDashboard() {
                     </section>
 
                     {/* Recent activity and announcements */}
-                    <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                    <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
 
                         {/* Upcoming School Events */}
                         <div className={`${cardClass} p-5 md:p-6`}>
@@ -1137,6 +1479,61 @@ export default function AdminDashboard() {
                                 Manage Announcements
                                 <ChevronRight size={15} />
                             </NavLink>
+                        </div>
+                        {/* Recent Activity */}
+                        <div className={`${cardClass} p-5 md:p-6`}>
+                            <div className="mb-6 flex items-center justify-between">
+                                <div>
+                                    <h3 className="text-base font-extrabold text-gray-800">Recent Activity</h3>
+                                    <p className="mt-1 text-xs text-gray-500">Latest actions across the school portal</p>
+                                </div>
+                                <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#f7e9ed] text-[#790d29]">
+                                    <ClipboardList size={20} />
+                                </div>
+                            </div>
+
+                            {loading ? (
+                                <div className="flex min-h-48 items-center justify-center text-sm text-gray-400">Loading activity...</div>
+                            ) : errors.activityLogs ? (
+                                <div className="flex min-h-48 flex-col items-center justify-center text-center">
+                                    <ClipboardList size={30} className="mb-3 text-gray-300" />
+                                    <p className="text-sm font-semibold text-gray-600">Activity unavailable</p>
+                                    <p className="mt-2 text-xs text-gray-400">{errors.activityLogs}</p>
+                                </div>
+                            ) : recentActivities.length === 0 ? (
+                                <div className="flex min-h-48 flex-col items-center justify-center text-center">
+                                    <ClipboardList size={30} className="mb-3 text-gray-300" />
+                                    <p className="text-sm font-semibold text-gray-600">No activity recorded yet</p>
+                                    <p className="mt-2 text-xs text-gray-400">School portal activities will appear here.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-4">
+                                    {recentActivities.map((activity) => (
+                                        <div
+                                            key={activity.id}
+                                            className="flex gap-3 border-b border-[#eee9eb] pb-4 last:border-0 last:pb-0"
+                                        >
+                                            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#f7e9ed] text-[#790d29]">
+                                                <ClipboardList size={16} />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="text-xs font-bold text-gray-800">{activity.userName || "System"}</span>
+                                                    <span className="rounded-md bg-[#f7e9ed] px-2 py-1 text-[9px] font-bold uppercase text-[#790d29]">{activity.action}</span>
+                                                </div>
+                                                <p className="mt-1 text-xs leading-5 text-gray-600">{activity.description}</p>
+                                                <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-gray-400">
+                                                    <span>{activity.role || "SYSTEM"}</span>
+                                                    <span>•</span>
+                                                    <span>{activity.entityType?.replaceAll("_", " ")}</span>
+                                                    <span>•</span>
+                                                    <span>{activity.createdAt ? new Date(activity.createdAt).toLocaleString() : "Date unavailable"}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     </section>
 
