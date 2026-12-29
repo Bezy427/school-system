@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { getPublishedAnnouncements } from "../../services/announcementService";
 import { getAllAttendance } from "../../services/attendanceService";
+import { getPublishedEvents } from "../../services/eventService";
 import {
     School,
     LayoutDashboard,
@@ -67,6 +68,7 @@ export default function AdminDashboard() {
         principals: [],
         attendance: [],
         announcements: [],
+        events: [],
     });
     
     const [errors, setErrors] = useState({
@@ -76,6 +78,7 @@ export default function AdminDashboard() {
         principals: "",
         attendance: "",
         announcements: "",
+        events: "",
     });
 
     const [loading, setLoading] = useState(true);
@@ -93,6 +96,7 @@ export default function AdminDashboard() {
                 getAdminPrincipals(),
                 getAllAttendance(),
                 getPublishedAnnouncements(),
+                getPublishedEvents(),
             ]);
 
             if (!isMounted) return;
@@ -104,6 +108,7 @@ export default function AdminDashboard() {
                 "principals",
                 "attendance",
                 "announcements",
+                "events",
             ];
 
             const newDashboard = {};
@@ -233,6 +238,27 @@ export default function AdminDashboard() {
             })
             .slice(0, 3);
     }, [dashboard.announcements]);
+
+    const upcomingEvents = useMemo(() => {
+        const now = new Date();
+
+        return [...dashboard.events]
+            .filter((event) => {
+                const startDate = new Date(event.startDateTime);
+
+                return (
+                    event.status === "PUBLISHED" &&
+                    !Number.isNaN(startDate.getTime()) &&
+                    startDate >= now
+                );
+            })
+            .sort(
+                (a, b) =>
+                    new Date(a.startDateTime) -
+                    new Date(b.startDateTime)
+            )
+            .slice(0, 3);
+    }, [dashboard.events]);
 
     const principalName = principal
         ? `${principal.firstName || ""} ${principal.lastName || ""}`.trim()
@@ -881,34 +907,137 @@ export default function AdminDashboard() {
                     {/* Recent activity and announcements */}
                     <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
 
-                        {/* Recent activity */}
+                        {/* Upcoming School Events */}
                         <div className={`${cardClass} p-5 md:p-6`}>
                             <div className="mb-6 flex items-center justify-between">
                                 <div>
                                     <h3 className="text-base font-extrabold text-gray-800">
-                                        Recent Activity
+                                        Upcoming School Events
                                     </h3>
 
                                     <p className="mt-1 text-xs text-gray-500">
-                                        Latest updates across the school
+                                        Next scheduled school activities
                                     </p>
                                 </div>
+
+                                <NavLink
+                                    to="/admin/events"
+                                    className="text-xs font-bold text-[#790d29] transition hover:text-[#a52a4d]"
+                                >
+                                    View all
+                                </NavLink>
                             </div>
 
-                            <div className="flex min-h-48 flex-col items-center justify-center text-center">
-                                <div className="grid h-12 w-12 place-items-center rounded-xl bg-[#f7e9ed] text-[#790d29]">
-                                    <ClipboardList size={22} />
+                            {loading ? (
+                                <div className="flex min-h-48 items-center justify-center text-sm text-gray-400">
+                                    Loading upcoming events...
                                 </div>
+                            ) : errors.events ? (
+                                <div className="flex min-h-48 flex-col items-center justify-center text-center">
+                                    <CalendarCheck
+                                        size={30}
+                                        className="mb-3 text-gray-300"
+                                    />
 
-                                <p className="mt-4 text-sm font-bold text-gray-700">
-                                    No activity records available
-                                </p>
+                                    <p className="text-sm font-semibold text-gray-600">
+                                        Events unavailable
+                                    </p>
 
-                                <p className="mt-2 max-w-xs text-xs leading-5 text-gray-400">
-                                    Recent school activity will appear here
-                                    when an activity log is connected.
-                                </p>
-                            </div>
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        {errors.events}
+                                    </p>
+                                </div>
+                            ) : upcomingEvents.length === 0 ? (
+                                <div className="flex min-h-48 flex-col items-center justify-center text-center">
+                                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-[#f7e9ed] text-[#790d29]">
+                                        <CalendarCheck size={22} />
+                                    </div>
+
+                                    <p className="mt-4 text-sm font-bold text-gray-700">
+                                        No upcoming events
+                                    </p>
+
+                                    <p className="mt-2 max-w-xs text-xs leading-5 text-gray-400">
+                                        Published upcoming school events will appear here.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {upcomingEvents.map((event) => (
+                                        <div
+                                            key={event.id}
+                                            className="rounded-xl border border-[#eee9eb] bg-[#fcfbfc] p-4 transition hover:border-[#e3c5cf]"
+                                        >
+                                            <div className="flex items-start gap-3">
+                                                <div className="flex min-h-12 min-w-12 flex-col items-center justify-center rounded-lg bg-[#f7e9ed] text-[#790d29]">
+                                                    <span className="text-[10px] font-bold uppercase">
+                                                        {new Date(
+                                                            event.startDateTime
+                                                        ).toLocaleDateString("en-US", {
+                                                            month: "short",
+                                                        })}
+                                                    </span>
+
+                                                    <span className="text-lg font-extrabold leading-5">
+                                                        {new Date(
+                                                            event.startDateTime
+                                                        ).getDate()}
+                                                    </span>
+                                                </div>
+
+                                                <div className="min-w-0 flex-1">
+                                                    <h4 className="text-sm font-bold text-gray-800">
+                                                        {event.title}
+                                                    </h4>
+
+                                                    <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-[#9b741e]">
+                                                        {event.category?.replaceAll("_", " ") || "SCHOOL EVENT"}
+                                                    </p>
+
+                                                    <div className="mt-2 space-y-1">
+                                                        <p className="flex items-center gap-2 text-xs text-gray-500">
+                                                            <CalendarCheck size={13} />
+                                                            {new Date(
+                                                                event.startDateTime
+                                                            ).toLocaleDateString("en-US", {
+                                                                weekday: "long",
+                                                                year: "numeric",
+                                                                month: "short",
+                                                                day: "numeric",
+                                                            })}
+                                                        </p>
+
+                                                        <p className="flex items-center gap-2 text-xs text-gray-500">
+                                                            <CalendarCheck size={13} />
+                                                            {new Date(
+                                                                event.startDateTime
+                                                            ).toLocaleTimeString("en-US", {
+                                                                hour: "2-digit",
+                                                                minute: "2-digit",
+                                                            })}
+                                                        </p>
+
+                                                        {event.venue && (
+                                                            <p className="flex items-center gap-2 text-xs text-gray-500">
+                                                                <School size={13} />
+                                                                {event.venue}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            <NavLink
+                                to="/admin/events"
+                                className="mt-5 flex items-center justify-center gap-2 rounded-lg border border-[#eee9eb] px-4 py-3 text-xs font-bold text-[#650d27] transition hover:bg-[#f7e9ed]"
+                            >
+                                Manage School Events
+                                <ChevronRight size={15} />
+                            </NavLink>
                         </div>
 
                         {/* Announcements */}
