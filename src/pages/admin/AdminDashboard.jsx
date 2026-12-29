@@ -550,7 +550,7 @@ export default function AdminDashboard() {
                         }
                     >
                         <Settings size={19} />
-                        Settings
+                        System Settings
                     </NavLink>
 
                     <NavLink
@@ -610,8 +610,17 @@ export default function AdminDashboard() {
                                 aria-label="Notifications"
                                 aria-expanded={notificationsOpen}
                                 onClick={() => {
-                                    setNotificationsOpen((open) => !open);
+                                    const willOpen = !notificationsOpen;
+                                    setNotificationsOpen(willOpen);
                                     setAccountMenuOpen(false);
+                                    if (willOpen && !loading && notificationItems.length > 0) {
+                                        setReadNotificationIds((current) => [
+                                            ...new Set([
+                                                ...current,
+                                                ...notificationItems.map((item) => item.id),
+                                            ]),
+                                        ]);
+                                    }
                                 }}
                                 className={`relative rounded-full p-2 transition ${
                                     notificationsOpen
@@ -664,7 +673,14 @@ export default function AdminDashboard() {
                                                 <NavLink
                                                     key={item.id}
                                                     to={item.path}
-                                                    onClick={() => setNotificationsOpen(false)}
+                                                    onClick={() => {
+                                                        setReadNotificationIds((current) =>
+                                                            current.includes(item.id)
+                                                                ? current
+                                                                : [...current, item.id]
+                                                        );
+                                                        setNotificationsOpen(false);
+                                                    }}
                                                     className="flex gap-3 border-b border-[#f1edef] px-5 py-4 transition hover:bg-[#fcf8fa]"
                                                 >
                                                     <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
@@ -741,7 +757,7 @@ export default function AdminDashboard() {
                                     </div>
                                     <div className="p-2">
                                         <NavLink
-                                            to="/admin/settings"
+                                            to="/admin/account-settings"
                                             onClick={() => setAccountMenuOpen(false)}
                                             className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-gray-700 transition hover:bg-[#f7e9ed] hover:text-[#790d29]"
                                         >
