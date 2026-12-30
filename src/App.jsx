@@ -14,7 +14,7 @@ import FeeStructures from "./pages/admin/FeeStructures";
 import Invoices from "./pages/admin/Invoices";
 import Events from "./pages/admin/Events";
 import Announcements from "./pages/admin/Announcements";
-
+import SystemSettings from "./pages/admin/SystemSettings";
 import StudentInvoices from "./pages/student/StudentInvoices";
 import StudentDashboard from "./pages/student/StudentDashboard";
 import StudentProfile from "./pages/student/StudentProfile";
@@ -52,6 +52,15 @@ export default function App() {
                 element={
                     <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
                         <AdminDashboard />
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/admin/settings"
+                element={
+                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+                        <SystemSettings />
                     </ProtectedRoute>
                 }
             />
