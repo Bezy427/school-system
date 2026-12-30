@@ -25,10 +25,47 @@ async function getAdminData(endpoint) {
             const errorData = await response.json();
             message = errorData.message || errorData.error || message;
         } catch {
-            // Keep the default error message.
+            // Keep default error message.
         }
 
         throw new Error(message);
+    }
+
+    return response.json();
+}
+
+async function updateAdminData(endpoint, body) {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error("You are not logged in. Please log in again.");
+    }
+
+    const response = await fetch(`${API_URL}${endpoint}`, {
+        method: "PUT",
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+        let message = `Request failed (${response.status})`;
+
+        try {
+            const errorData = await response.json();
+            message = errorData.message || errorData.error || message;
+        } catch {
+            // Keep default error message.
+        }
+
+        throw new Error(message);
+    }
+
+    if (response.status === 204) {
+        return null;
     }
 
     return response.json();
@@ -43,19 +80,18 @@ function extractList(data) {
     return [];
 }
 
+// DASHBOARD DATA
+
 export async function getAdminStudents() {
-    const data = await getAdminData("/api/students");
-    return extractList(data);
+    return extractList(await getAdminData("/api/students"));
 }
 
 export async function getAdminTeachers() {
-    const data = await getAdminData("/api/teachers");
-    return extractList(data);
+    return extractList(await getAdminData("/api/teachers"));
 }
 
 export async function getAdminLectures() {
-    const data = await getAdminData("/api/lectures");
-    return extractList(data);
+    return extractList(await getAdminData("/api/lectures"));
 }
 
 export async function getAdminPrincipals() {
@@ -71,4 +107,28 @@ export async function getAdminPrincipals() {
     }
 
     return [];
+}
+
+// PRINCIPAL ACCOUNT SETTINGS
+
+export async function getMyPrincipal() {
+    return getAdminData("/principal/me");
+}
+
+export async function updateMyPrincipal(request) {
+    return updateAdminData("/principal/me", request);
+}
+
+// PRINCIPAL PASSWORD CHANGE
+
+export async function changeMyPrincipalPassword({
+    currentPassword,
+    password,
+    confirmPassword,
+}) {
+    return updateMyPrincipal({
+        currentPassword,
+        password,
+        confirmPassword,
+    });
 }

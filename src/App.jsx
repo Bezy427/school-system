@@ -4,7 +4,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Home from "./pages/public/Home";
 import Login from "./pages/public/Login";
 import Register from "./pages/Register";
-
+import AccountSettings from "./pages/admin/AccountSettings";
 import AdminStudents from "./pages/admin/AdminStudents";
 import AdminEnrollments from "./pages/admin/AdminEnrollments";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -29,6 +29,15 @@ import TeacherDashboard from "./pages/teacher/TeacherDashboard";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 
+function SettingsPlaceholder({ title }) {
+    return (
+        <main style={{ padding: "40px", fontFamily: "Arial, sans-serif" }}>
+            <h1>{title}</h1>
+            <p>This page is being set up.</p>
+        </main>
+    );
+}
+
 export default function App() {
     return (
         <Routes>
@@ -47,159 +56,51 @@ export default function App() {
                 }
             />
 
-            <Route
-                path="/admin/students"
+            {/* <Route
+                path="/admin/account-settings"
                 element={
                     <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-                        <AdminStudents />
+                        <SettingsPlaceholder title="Account Settings" />
+                    </ProtectedRoute>
+                }
+            /> */}
+
+            {/* <Route
+                path="/admin/settings"
+                element={
+                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+                        <SettingsPlaceholder title="System Settings" />
+                    </ProtectedRoute>
+                }
+            /> */}
+            <Route
+                path="/admin/account-settings"
+                element={
+                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
+                        <AccountSettings />
                     </ProtectedRoute>
                 }
             />
 
-            <Route
-                path="/admin/enrollments"
-                element={
-                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-                        <AdminEnrollments />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/admin/attendance"
-                element={
-                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-                        <AdminAttendance />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/admin/fees"
-                element={
-                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-                        <FinanceDashboard />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/admin/fee-structures"
-                element={
-                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-                        <FeeStructures />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/admin/invoices"
-                element={
-                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-                        <Invoices />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/admin/events"
-                element={
-                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-                        <Events />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/admin/announcements"
-                element={
-                    <ProtectedRoute allowedRoles={["PRINCIPAL"]}>
-                        <Announcements />
-                    </ProtectedRoute>
-                }
-            />
+            <Route path="/admin/students" element={<ProtectedRoute allowedRoles={["PRINCIPAL"]}><AdminStudents /></ProtectedRoute>} />
+            <Route path="/admin/enrollments" element={<ProtectedRoute allowedRoles={["PRINCIPAL"]}><AdminEnrollments /></ProtectedRoute>} />
+            <Route path="/admin/attendance" element={<ProtectedRoute allowedRoles={["PRINCIPAL"]}><AdminAttendance /></ProtectedRoute>} />
+            <Route path="/admin/fees" element={<ProtectedRoute allowedRoles={["PRINCIPAL"]}><FinanceDashboard /></ProtectedRoute>} />
+            <Route path="/admin/fee-structures" element={<ProtectedRoute allowedRoles={["PRINCIPAL"]}><FeeStructures /></ProtectedRoute>} />
+            <Route path="/admin/invoices" element={<ProtectedRoute allowedRoles={["PRINCIPAL"]}><Invoices /></ProtectedRoute>} />
+            <Route path="/admin/events" element={<ProtectedRoute allowedRoles={["PRINCIPAL"]}><Events /></ProtectedRoute>} />
+            <Route path="/admin/announcements" element={<ProtectedRoute allowedRoles={["PRINCIPAL"]}><Announcements /></ProtectedRoute>} />
 
             {/* Student routes */}
-            <Route
-                path="/students"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <StudentDashboard />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/students/profile"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <StudentProfile />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/students/subjects"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <StudentSubjects />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/students/assignments"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <Assignments />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/students/attendance"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <StudentAttendance />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/students/results"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <StudentResults />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/students/fees"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <StudentInvoices />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/students/events"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <StudentEvents />
-                    </ProtectedRoute>
-                }
-            />
-
-            <Route
-                path="/students/announcements"
-                element={
-                    <ProtectedRoute allowedRoles={["STUDENT"]}>
-                        <StudentAnnouncements />
-                    </ProtectedRoute>
-                }
-            />
+            <Route path="/students" element={<ProtectedRoute allowedRoles={["STUDENT"]}><StudentDashboard /></ProtectedRoute>} />
+            <Route path="/students/profile" element={<ProtectedRoute allowedRoles={["STUDENT"]}><StudentProfile /></ProtectedRoute>} />
+            <Route path="/students/subjects" element={<ProtectedRoute allowedRoles={["STUDENT"]}><StudentSubjects /></ProtectedRoute>} />
+            <Route path="/students/assignments" element={<ProtectedRoute allowedRoles={["STUDENT"]}><Assignments /></ProtectedRoute>} />
+            <Route path="/students/attendance" element={<ProtectedRoute allowedRoles={["STUDENT"]}><StudentAttendance /></ProtectedRoute>} />
+            <Route path="/students/results" element={<ProtectedRoute allowedRoles={["STUDENT"]}><StudentResults /></ProtectedRoute>} />
+            <Route path="/students/fees" element={<ProtectedRoute allowedRoles={["STUDENT"]}><StudentInvoices /></ProtectedRoute>} />
+            <Route path="/students/events" element={<ProtectedRoute allowedRoles={["STUDENT"]}><StudentEvents /></ProtectedRoute>} />
+            <Route path="/students/announcements" element={<ProtectedRoute allowedRoles={["STUDENT"]}><StudentAnnouncements /></ProtectedRoute>} />
 
             {/* Teacher routes */}
             <Route
