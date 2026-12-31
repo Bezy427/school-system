@@ -6,14 +6,22 @@ import {
     BookOpen,
     Target,
     BarChart3,
+    TrendingDown,
 } from "lucide-react";
 
-export default function StudentPerformanceAnalytics({ 
+export default function StudentPerfomanceAnalytics({
     results = [],
     selectedYear = "ALL",
 }) {
     const analytics = useMemo(() => {
-        const graded = results
+        const filteredResults = selectedYear === "ALL"
+            ? results
+            : results.filter(
+                (result) =>
+                    String(result.academicYear) === String(selectedYear)
+            );
+
+        const graded = filteredResults
             .map((result) => ({
                 ...result,
                 numericMarks: Number(result.marks),
@@ -23,53 +31,43 @@ export default function StudentPerformanceAnalytics({
                     result.marks !== null &&
                     result.marks !== undefined &&
                     result.marks !== "" &&
-                    Number.isFinite(result.numericMarks)
+                    Number.isFinite(result.numericMarks) &&
+                    result.numericMarks >= 0 &&
+                    result.numericMarks <= 100
             );
 
         const average = graded.length
-            ? graded.reduce((sum, result) => sum + result.numericMarks, 0) /
-              graded.length
+            ? graded.reduce(
+                (sum, result) => sum + result.numericMarks,
+                0
+            ) / graded.length
             : 0;
 
         const subjectsMap = {};
-
         const yearMap = {};
-
-        graded.forEach((result) => {
-            const year = result.academicYear || "Unknown Year";
-
-            if (!yearMap[year]) {
-                yearMap[year] = {
-                    total: 0,
-                    count: 0,
-                };
-            }
-
-            yearMap[year].total += result.numericMarks;
-            yearMap[year].count += 1;
-        });
-
-        const yearComparison = Object.entries(yearMap)
-        .map(([year, data]) => ({
-            year,
-            average: data.total / data.count,
-            count: data.count,
-        }))
-        .filter((item) => item.year !== "Unknown Year")
-        .sort((a, b) => Number(a.year) - Number(b.year));
+        const gradeDistribution = {};
 
         graded.forEach((result) => {
             const subject = result.subjectName || "Unknown Subject";
+            const year = result.academicYear || "Unknown Year";
+            const grade = result.grade || "Ungraded";
 
             if (!subjectsMap[subject]) {
-                subjectsMap[subject] = {
-                    total: 0,
-                    count: 0,
-                };
+                subjectsMap[subject] = { total: 0, count: 0 };
             }
 
             subjectsMap[subject].total += result.numericMarks;
             subjectsMap[subject].count += 1;
+
+            if (!yearMap[year]) {
+                yearMap[year] = { total: 0, count: 0 };
+            }
+
+            yearMap[year].total += result.numericMarks;
+            yearMap[year].count += 1;
+
+            gradeDistribution[grade] =
+                (gradeDistribution[grade] || 0) + 1;
         });
 
         const subjects = Object.entries(subjectsMap)
@@ -80,17 +78,20 @@ export default function StudentPerformanceAnalytics({
             }))
             .sort((a, b) => b.average - a.average);
 
-        const gradeDistribution = {};
+        const yearComparison = Object.entries(yearMap)
+            .map(([year, data]) => ({
+                year,
+                average: data.total / data.count,
+                count: data.count,
+            }))
+            .filter((item) => item.year !== "Unknown Year")
+            .sort((a, b) => Number(a.year) - Number(b.year));
 
-        graded.forEach((result) => {
-            const grade = result.grade || "Ungraded";
-            gradeDistribution[grade] =
-                (gradeDistribution[grade] || 0) + 1;
-        });
-
-        const trend = [...graded].sort((a, b) => {
-            return new Date(a.examDate || 0) - new Date(b.examDate || 0);
-        });
+        const trend = [...graded].sort(
+            (a, b) =>
+                new Date(a.examDate || 0) -
+                new Date(b.examDate || 0)
+        );
 
         return {
             graded,
@@ -102,9 +103,10 @@ export default function StudentPerformanceAnalytics({
             trend,
             yearComparison,
         };
-    }, [results]);
+    }, [results, selectedYear]);
 
-    const strongest = analytics.subjects[0];
+    const strongest = analytics.subjects[0] || null;
+
     const weakest = analytics.subjects.length
         ? analytics.subjects[analytics.subjects.length - 1]
         : null;
@@ -136,7 +138,7 @@ export default function StudentPerformanceAnalytics({
                 </h3>
                 <p className="mt-2 text-sm text-gray-500">
                     Analytics will appear once your examination marks
-                    have been recorded.
+                    have been recorded for this academic period.
                 </p>
             </section>
         );
@@ -145,7 +147,6 @@ export default function StudentPerformanceAnalytics({
     return (
         <section className="mb-8 space-y-6">
 
-            {/* Analytics heading */}
             <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-[#790d29]">
                     Academic Insights
@@ -154,12 +155,14 @@ export default function StudentPerformanceAnalytics({
                     Student Performance Analytics
                 </h3>
                 <p className="mt-1 text-sm text-gray-500">
-                    An overview of your recorded examination performance.
+                    {selectedYear === "ALL"
+                        ? "An overview of your recorded examination performance."
+                        : `Your examination performance for academic year ${selectedYear}.`}
                 </p>
             </div>
 
             {/* Summary cards */}
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
 
                 <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
                     <div className="flex items-center justify-between">
@@ -194,7 +197,22 @@ export default function StudentPerformanceAnalytics({
                 <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
                     <div className="flex items-center justify-between">
                         <p className="text-sm text-gray-500">
-                            Strongest Subject
+                            Subjects Assessed
+                        </p>
+                        <Target className="text-[#790d29]" size={22} />
+                    </div>
+                    <h4 className="mt-3 text-3xl font-extrabold text-gray-800">
+                        {analytics.subjects.length}
+                    </h4>
+                    <p className="mt-1 text-xs text-gray-500">
+                        Subjects with recorded marks
+                    </p>
+                </div>
+
+                <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                        <p className="text-sm text-gray-500">
+                            Best Subject
                         </p>
                         <Award className="text-yellow-600" size={22} />
                     </div>
@@ -211,21 +229,23 @@ export default function StudentPerformanceAnalytics({
                 <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
                     <div className="flex items-center justify-between">
                         <p className="text-sm text-gray-500">
-                            Subjects Assessed
+                            Lowest Subject
                         </p>
-                        <Target className="text-[#790d29]" size={22} />
+                        <TrendingDown className="text-red-600" size={22} />
                     </div>
-                    <h4 className="mt-3 text-3xl font-extrabold text-gray-800">
-                        {analytics.subjects.length}
+                    <h4 className="mt-3 truncate text-xl font-extrabold text-gray-800">
+                        {weakest?.name || "N/A"}
                     </h4>
                     <p className="mt-1 text-xs text-gray-500">
-                        Subjects with recorded marks
+                        {weakest
+                            ? `${weakest.average.toFixed(1)}% average`
+                            : "No data available"}
                     </p>
                 </div>
 
             </div>
 
-            {/* Subject averages */}
+            {/* Subject averages and grade distribution */}
             <div className="grid gap-6 xl:grid-cols-2">
 
                 <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
@@ -264,7 +284,6 @@ export default function StudentPerformanceAnalytics({
                     </div>
                 </div>
 
-                {/* Grade distribution */}
                 <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
                     <h4 className="font-bold text-gray-800">
                         Grade Distribution
@@ -306,81 +325,75 @@ export default function StudentPerformanceAnalytics({
             </div>
 
             {/* Academic year comparison */}
-            <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-                <h4 className="font-bold text-gray-800">
-                    Academic-Year Performance Comparison
-                </h4>
+            {selectedYear === "ALL" && (
+                <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                    <h4 className="font-bold text-gray-800">
+                        Academic-Year Performance Comparison
+                    </h4>
 
-                <p className="mb-6 mt-1 text-xs text-gray-500">
-                    Compare your average examination marks across academic years.
-                </p>
-
-                {analytics.yearComparison.length === 0 ? (
-                    <p className="text-sm text-gray-500">
-                        Academic-year comparison is not available yet.
+                    <p className="mb-6 mt-1 text-xs text-gray-500">
+                        Compare your average examination marks across academic years.
                     </p>
-                ) : (
-                    <div className="space-y-6">
-                        {analytics.yearComparison.map((item, index) => {
-                            const previous = analytics.yearComparison[index - 1];
 
-                            const difference = previous
-                                ? item.average - previous.average
-                                : null;
+                    {analytics.yearComparison.length === 0 ? (
+                        <p className="text-sm text-gray-500">
+                            Academic-year comparison is not available yet.
+                        </p>
+                    ) : (
+                        <div className="space-y-6">
+                            {analytics.yearComparison.map((item, index) => {
+                                const previous = analytics.yearComparison[index - 1];
 
-                            return (
-                                <div key={item.year}>
-                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                        <span className="font-semibold text-gray-700">
-                                            Academic Year {item.year}
-                                        </span>
+                                const difference = previous
+                                    ? item.average - previous.average
+                                    : null;
 
-                                        <span className="font-bold text-gray-800">
-                                            {item.average.toFixed(1)}%
-                                        </span>
-                                    </div>
+                                return (
+                                    <div key={item.year}>
+                                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-semibold text-gray-700">
+                                                Academic Year {item.year}
+                                            </span>
+                                            <span className="font-bold text-gray-800">
+                                                {item.average.toFixed(1)}%
+                                            </span>
+                                        </div>
 
-                                    <div className="h-4 overflow-hidden rounded-full bg-gray-100">
-                                        <div
-                                            className={`h-full rounded-full ${getBarColor(item.average)}`}
-                                            style={{
-                                                width: `${Math.max(
-                                                    0,
-                                                    Math.min(100, item.average)
-                                                )}%`,
-                                            }}
-                                        />
-                                    </div>
+                                        <div className="h-4 overflow-hidden rounded-full bg-gray-100">
+                                            <div
+                                                className={`h-full rounded-full ${getBarColor(item.average)}`}
+                                                style={{
+                                                    width: `${Math.max(0, Math.min(100, item.average))}%`,
+                                                }}
+                                            />
+                                        </div>
 
-                                    <div className="mt-2 flex justify-between text-xs text-gray-500">
-                                        <span>
-                                            {item.count} graded examination(s)
-                                        </span>
-
-                                        {difference !== null && (
-                                            <span
-                                                className={
+                                        <div className="mt-2 flex justify-between text-xs text-gray-500">
+                                            <span>
+                                                {item.count} graded examination(s)
+                                            </span>
+                                            {difference !== null && (
+                                                <span className={
                                                     difference > 0
                                                         ? "font-semibold text-green-600"
                                                         : difference < 0
                                                         ? "font-semibold text-red-600"
                                                         : "text-gray-500"
-                                                }
-                                            >
-                                                {difference > 0 ? "+" : ""}
-                                                {difference.toFixed(1)} percentage points
-                                                {" "}compared with previous year
-                                            </span>
-                                        )}
+                                                }>
+                                                    {difference > 0 ? "+" : ""}
+                                                    {difference.toFixed(1)} percentage points
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            )}
 
-            {/* Examination performance trend */}
+            {/* Performance trend */}
             <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
                 <h4 className="font-bold text-gray-800">
                     Examination Performance Trend
@@ -392,7 +405,7 @@ export default function StudentPerformanceAnalytics({
                 <div className="space-y-5">
                     {analytics.trend.map((result, index) => (
                         <div
-                            key={`${result.id}-${index}`}
+                            key={result.id ?? `${result.subjectName}-${index}`}
                             className="grid grid-cols-[minmax(0,1fr)_minmax(100px,2fr)_55px] items-center gap-3"
                         >
                             <div className="min-w-0">
@@ -421,7 +434,7 @@ export default function StudentPerformanceAnalytics({
                 </div>
             </div>
 
-            {/* Improvement insight */}
+            {/* Performance insight */}
             <div className="rounded-2xl border border-[#ead6dc] bg-[#fff8fa] p-6">
                 <h4 className="font-bold text-[#650d27]">
                     Performance Overview

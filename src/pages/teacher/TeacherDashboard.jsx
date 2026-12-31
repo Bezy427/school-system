@@ -749,18 +749,20 @@ const handleSaveStudentResult = async (result) => {
   if (
     result.marks === null ||
     result.marks === undefined ||
-    String(result.marks).trim() === "" ||
-    !result.grade ||
-    !String(result.grade).trim()
+    String(result.marks).trim() === ""
   ) {
-    setExamResultsError("Please enter both marks and grade.");
+    setExamResultsError("Please enter the student's marks.");
     return;
   }
 
   const numericMarks = Number(result.marks);
 
-  if (!Number.isFinite(numericMarks) || numericMarks < 0) {
-    setExamResultsError("Please enter valid non-negative marks.");
+  if (
+    !Number.isFinite(numericMarks) ||
+    numericMarks < 0 ||
+    numericMarks > 100
+  ) {
+    setExamResultsError("Marks must be between 0 and 100.");
     return;
   }
 
@@ -768,7 +770,6 @@ const handleSaveStudentResult = async (result) => {
     examId: Number(selectedExamId),
     studentId: result.studentId,
     marks: String(result.marks).trim(),
-    grade: String(result.grade).trim(),
     status: result.status || "PRESENT",
   };
 
@@ -780,14 +781,10 @@ const handleSaveStudentResult = async (result) => {
     let savedResult;
 
     if (result.id) {
-      savedResult = await updateStudentResult(
-        result.id,
-        {
-          marks: payload.marks,
-          grade: payload.grade,
-          status: payload.status,
-        }
-      );
+      savedResult = await updateStudentResult(result.id, {
+        marks: payload.marks,
+        status: payload.status,
+      });
     } else {
       savedResult = await createStudentResult(payload);
     }
@@ -1675,7 +1672,8 @@ const renderResults = () => (
         <div className="empty-icon">▥</div>
         <h4>Select an examination</h4>
         <p>
-          Choose an examination above to view its enrolled students.
+          Select an examination to enter or update student marks.
+          Grades are calculated automatically by the school system.
         </p>
       </div>
     ) : examResultsLoading ? (
@@ -1711,7 +1709,7 @@ const renderResults = () => (
                 <th>Student</th>
                 <th>Registration No.</th>
                 <th>Marks</th>
-                <th>Grade</th>
+                <th>Calculated Grade</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -1730,6 +1728,7 @@ const renderResults = () => (
                     <input
                       type="number"
                       min="0"
+                      max="100"
                       step="0.01"
                       value={result.marks ?? ""}
                       onChange={(event) =>
@@ -1739,25 +1738,15 @@ const renderResults = () => (
                           event.target.value
                         )
                       }
-                      placeholder="Marks"
+                      placeholder="Enter marks"
                       aria-label={`Marks for ${result.studentName}`}
                     />
                   </td>
 
                   <td>
-                    <input
-                      type="text"
-                      value={result.grade ?? ""}
-                      onChange={(event) =>
-                        handleResultFieldChange(
-                          result.studentId,
-                          "grade",
-                          event.target.value
-                        )
-                      }
-                      placeholder="Grade"
-                      aria-label={`Grade for ${result.studentName}`}
-                    />
+                    <strong>
+                      {result.grade || "Pending"}
+                    </strong>
                   </td>
 
                   <td>
