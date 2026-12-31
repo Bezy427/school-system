@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import StudentReportCard from "./StudentReportCard";
 import {
     GraduationCap,
     LayoutDashboard,
@@ -15,7 +16,7 @@ import {
 } from "lucide-react";
 import StudentPerfomanceAnalytics from "./StudentPerfomanceAnalytics"
 
-import { getMyStudentResults } from "../../services/studentService";
+import { getMyStudentResults, getMyStudentProfile } from "../../services/studentService";
 
 function formatDate(value) {
     if (!value) return "Not available";
@@ -86,15 +87,20 @@ export default function StudentResults() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [selectedYear, setSelectedYear] = useState("ALL");
-
+    const [profile, setProfile] = useState(null);
+    
     async function loadResults() {
         try {
             setLoading(true);
             setError("");
 
-            const data = await getMyStudentResults();
+            const [resultsData, profileData] = await Promise.all([
+                getMyStudentResults(),
+                getMyStudentProfile(),
+            ]);
 
-            setResults(Array.isArray(data) ? data : []);
+            setResults(Array.isArray(resultsData) ? resultsData : []);
+            setProfile(profileData);
         } catch (err) {
             setError(
                 err.message || "Failed to load your examination results."
@@ -103,6 +109,7 @@ export default function StudentResults() {
             setLoading(false);
         }
     }
+    
 
     useEffect(() => {
         loadResults();
@@ -309,6 +316,11 @@ export default function StudentResults() {
                 </section>
 
                 {/* Results table */}
+                <StudentReportCard
+                    profile={profile}
+                    results={filteredResults}
+                    selectedYear={selectedYear}
+                />
                 <StudentPerfomanceAnalytics results={filteredResults} selectedYear={selectedYear} />
                 <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
 
